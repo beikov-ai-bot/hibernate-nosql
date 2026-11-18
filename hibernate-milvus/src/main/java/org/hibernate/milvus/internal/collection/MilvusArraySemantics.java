@@ -13,6 +13,7 @@ import org.hibernate.collection.spi.PersistentArrayHolder;
 import org.hibernate.collection.spi.PersistentCollection;
 import org.hibernate.engine.FetchTiming;
 import org.hibernate.engine.spi.SharedSessionContractImplementor;
+import org.hibernate.internal.build.AllowReflection;
 import org.hibernate.metamodel.CollectionClassification;
 import org.hibernate.metamodel.mapping.CollectionPart;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
@@ -160,6 +161,7 @@ public class MilvusArraySemantics<E> implements CollectionSemantics<E[], E> {
 	}
 
 	@Override
+	@AllowReflection
 	public Object copy(
 			Object rawCollection,
 			CollectionPersister collectionDescriptor) {
