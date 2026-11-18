@@ -69,7 +69,7 @@ public class TemplateImpl implements TemplateImplementor {
 
 	@Override
 	public <T, K> Optional<T> find(Class<T> type, K id) {
-		return Optional.ofNullable( session.get( type, id ) );
+		return Optional.ofNullable( session.find( type, id ) );
 	}
 
 	@Override
