@@ -1,7 +1,7 @@
 services:
   neo4j:
     container_name: neo4j
-    image: ${NEO4J_IMAGE:-docker.io/neo4j:2026.10.0-community@sha256:388c0e5c6d4543e3d0e6cee3d1e751c05ad9314aa73342cc63cd0ea0946e38bb}
+    image: ${NEO4J_IMAGE:-docker.io/neo4j:2026.10.2-community@sha256:eedb3acecd599df040cc3eef195f7b2bc723876b12dbef87de470989a3104bf0}
     environment:
       - NEO4J_AUTH=neo4j/hibernate_orm_test
       - NEO4J_apoc_export_file_enabled=true

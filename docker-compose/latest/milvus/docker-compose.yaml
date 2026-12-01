@@ -1,7 +1,7 @@
 services:
   etcd:
     container_name: milvus-etcd
-    image: quay.io/coreos/etcd:v3.7.3
+    image: quay.io/coreos/etcd:v3.7.4
     environment:
       - ETCD_AUTO_COMPACTION_MODE=revision
       - ETCD_AUTO_COMPACTION_RETENTION=1000
@@ -32,7 +32,7 @@ services:
 
   milvus:
     container_name: milvus
-    image: ${MILVUS_IMAGE:-docker.io/milvusdb/milvus:v3.0.5@sha256:b425dabcd5bf3a0fc92742a18b6cde4d165f759caad1bbb2627f2eeaf293fd8f}
+    image: ${MILVUS_IMAGE:-docker.io/milvusdb/milvus:v3.0.6@sha256:6c606011b3d9124487344b80434d98094624ef359e8a33715263fd1206772069}
     command: ["bash", "-c", "/milvus/start.sh"]
     security_opt:
       - seccomp:unconfined
