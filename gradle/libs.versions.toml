@@ -31,7 +31,7 @@ neo4j = "6.15.2"
 milvus2_6 = "2.6.27"
 milvus3_0 = "3.0.12"
 oracle = "23.26.4.0.0"
-pgsql = "42.7.14"
+pgsql = "42.7.15"
 
 #Buildscript
 forbiddenapis = "3.11"
