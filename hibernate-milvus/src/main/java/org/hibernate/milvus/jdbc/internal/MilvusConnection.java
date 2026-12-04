@@ -59,7 +59,7 @@ import org.hibernate.milvus.jdbc.MilvusTruncateCollection;
 import org.hibernate.milvus.jdbc.MilvusTypedValue;
 import org.hibernate.milvus.jdbc.MilvusUpsert;
 import org.hibernate.milvus.jdbc.MilvusWeightedRanker;
-import org.hibernate.sql.ast.spi.StringBuilderSqlAppender;
+import org.hibernate.sql.spi.StringBuilderSqlAppender;
 import org.hibernate.type.descriptor.DateTimeUtils;
 import org.hibernate.type.descriptor.java.PrimitiveByteArrayJavaType;
 import org.jetbrains.annotations.NotNull;

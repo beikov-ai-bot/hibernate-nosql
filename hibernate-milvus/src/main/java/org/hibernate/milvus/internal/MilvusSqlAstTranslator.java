@@ -4,15 +4,16 @@
  */
 package org.hibernate.milvus.internal;
 
-import io.milvus.v2.common.ConsistencyLevel;
+import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingPlan;
+import org.hibernate.dialect.sql.ast.spi.ReturningRenderingPlan;
+import org.hibernate.dialect.sql.ast.spi.ReturningRenderingSupport;
+import org.hibernate.dialect.sql.ast.spi.SetReturningFunctionRenderingSupport;
+import org.hibernate.dialect.sql.ast.spi.SqlAstTranslationRequest;
 import io.milvus.v2.common.IndexParam;
-import org.hibernate.LockMode;
 import org.hibernate.Locking;
-import org.hibernate.dialect.SelectItemReferenceStrategy;
-import org.hibernate.engine.spi.SessionFactoryImplementor;
+import org.hibernate.dialect.sql.ast.spi.SelectItemReferenceStrategy;
 import org.hibernate.internal.util.MathHelper;
 import org.hibernate.internal.util.QuotingHelper;
-import org.hibernate.internal.util.collections.Stack;
 import org.hibernate.metamodel.mapping.DiscriminatorMapping;
 import org.hibernate.metamodel.mapping.EntityMappingType;
 import org.hibernate.metamodel.mapping.JdbcMapping;
@@ -21,7 +22,6 @@ import org.hibernate.metamodel.mapping.ModelPartContainer;
 import org.hibernate.metamodel.mapping.PluralAttributeMapping;
 import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
-import org.hibernate.milvus.MilvusDatabaseHints;
 import org.hibernate.milvus.MilvusDialect;
 import org.hibernate.milvus.jdbc.AbstractMilvusCollectionStatement;
 import org.hibernate.milvus.jdbc.AbstractMilvusQuery;
@@ -43,52 +43,43 @@ import org.hibernate.milvus.jdbc.MilvusStatementDefinition;
 import org.hibernate.milvus.jdbc.MilvusStringValue;
 import org.hibernate.milvus.jdbc.MilvusTypedValue;
 import org.hibernate.milvus.jdbc.MilvusUpsert;
-import org.hibernate.persister.internal.SqlFragmentPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.common.FetchClauseType;
-import org.hibernate.query.spi.QueryOptions;
 import org.hibernate.query.sqm.ComparisonOperator;
 import org.hibernate.query.sqm.sql.internal.BasicValuedPathInterpretation;
 import org.hibernate.query.sqm.sql.internal.SqmParameterInterpretation;
-import org.hibernate.query.sqm.tree.expression.Conversion;
-import org.hibernate.query.sqm.tuple.internal.AnonymousTupleTableGroupProducer;
-import org.hibernate.sql.ast.Clause;
-import org.hibernate.sql.ast.SqlAstNodeRenderingMode;
-import org.hibernate.sql.ast.spi.AbstractSqlAstTranslator;
-import org.hibernate.sql.ast.tree.MutationStatement;
-import org.hibernate.sql.ast.tree.SqlAstNode;
-import org.hibernate.sql.ast.tree.Statement;
-import org.hibernate.sql.ast.tree.cte.CteContainer;
-import org.hibernate.sql.ast.tree.delete.DeleteStatement;
-import org.hibernate.sql.ast.tree.expression.*;
-import org.hibernate.sql.ast.tree.from.FromClause;
-import org.hibernate.sql.ast.tree.from.FunctionTableReference;
-import org.hibernate.sql.ast.tree.from.NamedTableReference;
-import org.hibernate.sql.ast.tree.from.QueryPartTableReference;
-import org.hibernate.sql.ast.tree.from.TableGroup;
-import org.hibernate.sql.ast.tree.from.TableReferenceJoin;
-import org.hibernate.sql.ast.tree.from.ValuesTableReference;
-import org.hibernate.sql.ast.tree.insert.InsertSelectStatement;
-import org.hibernate.sql.ast.tree.insert.Values;
-import org.hibernate.sql.ast.tree.predicate.BetweenPredicate;
-import org.hibernate.sql.ast.tree.predicate.BooleanExpressionPredicate;
-import org.hibernate.sql.ast.tree.predicate.ComparisonPredicate;
-import org.hibernate.sql.ast.tree.predicate.ExistsPredicate;
-import org.hibernate.sql.ast.tree.predicate.FilterPredicate;
-import org.hibernate.sql.ast.tree.predicate.InArrayPredicate;
-import org.hibernate.sql.ast.tree.predicate.InListPredicate;
-import org.hibernate.sql.ast.tree.predicate.InSubQueryPredicate;
-import org.hibernate.sql.ast.tree.predicate.LikePredicate;
-import org.hibernate.sql.ast.tree.predicate.NullnessPredicate;
-import org.hibernate.sql.ast.tree.predicate.Predicate;
-import org.hibernate.sql.ast.tree.predicate.ThruthnessPredicate;
-import org.hibernate.sql.ast.tree.select.QueryGroup;
-import org.hibernate.sql.ast.tree.select.QuerySpec;
-import org.hibernate.sql.ast.tree.select.SelectClause;
-import org.hibernate.sql.ast.tree.select.SelectStatement;
-import org.hibernate.sql.ast.tree.select.SortSpecification;
-import org.hibernate.sql.ast.tree.update.Assignment;
-import org.hibernate.sql.ast.tree.update.UpdateStatement;
+import org.hibernate.query.sqm.tree.spi.expression.Conversion;
+import org.hibernate.sql.ast.spi.translation.Clause;
+import org.hibernate.dialect.sql.ast.spi.AbstractSqlAstTranslator;
+import org.hibernate.sql.ast.spi.query.MutationStatement;
+import org.hibernate.sql.ast.spi.Statement;
+import org.hibernate.sql.ast.spi.query.delete.DeleteStatement;
+import org.hibernate.sql.ast.spi.query.expression.*;
+import org.hibernate.sql.ast.spi.query.from.FromClause;
+import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
+import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
+import org.hibernate.sql.ast.spi.query.insert.Values;
+import org.hibernate.sql.ast.spi.query.predicate.BetweenPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.BooleanExpressionPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ComparisonPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.ExistsPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.FilterPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InArrayPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InListPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.InSubQueryPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.LikePredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NullnessPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.Predicate;
+import org.hibernate.sql.ast.spi.query.predicate.ThruthnessPredicate;
+import org.hibernate.sql.ast.spi.query.select.QueryGroup;
+import org.hibernate.sql.ast.spi.query.select.QuerySpec;
+import org.hibernate.sql.ast.spi.query.select.SelectClause;
+import org.hibernate.sql.ast.spi.query.select.SelectStatement;
+import org.hibernate.sql.ast.spi.query.select.SortSpecification;
+import org.hibernate.sql.ast.spi.query.update.Assignment;
+import org.hibernate.sql.ast.spi.query.update.UpdateStatement;
 import org.hibernate.sql.exec.ExecutionException;
 import org.hibernate.sql.exec.internal.AbstractJdbcParameter;
 import org.hibernate.sql.exec.internal.JdbcParameterImpl;
@@ -98,17 +89,17 @@ import org.hibernate.sql.exec.spi.JdbcOperation;
 import org.hibernate.sql.exec.spi.JdbcParameterBinder;
 import org.hibernate.sql.exec.spi.JdbcParameterBinding;
 import org.hibernate.sql.exec.spi.JdbcParameterBindings;
-import org.hibernate.sql.model.MutationTarget;
-import org.hibernate.sql.model.ast.AbstractTableMutation;
-import org.hibernate.sql.model.ast.ColumnValueParameter;
-import org.hibernate.sql.model.ast.ColumnWriteFragment;
-import org.hibernate.sql.model.internal.OptionalTableUpdate;
-import org.hibernate.sql.model.internal.TableDeleteCustomSql;
-import org.hibernate.sql.model.internal.TableDeleteStandard;
-import org.hibernate.sql.model.internal.TableInsertCustomSql;
-import org.hibernate.sql.model.internal.TableInsertStandard;
-import org.hibernate.sql.model.internal.TableUpdateCustomSql;
-import org.hibernate.sql.model.internal.TableUpdateStandard;
+import org.hibernate.sql.model.LegacyMutationTarget;
+import org.hibernate.sql.ast.spi.model.AbstractTableMutation;
+import org.hibernate.sql.ast.spi.model.ColumnValueParameter;
+import org.hibernate.sql.ast.spi.model.ColumnWriteFragment;
+import org.hibernate.sql.ast.spi.model.OptionalTableUpdate;
+import org.hibernate.sql.ast.spi.model.TableDeleteCustomSql;
+import org.hibernate.sql.ast.spi.model.TableDeleteStandard;
+import org.hibernate.sql.ast.spi.model.TableInsertCustomSql;
+import org.hibernate.sql.ast.spi.model.TableInsertStandard;
+import org.hibernate.sql.ast.spi.model.TableUpdateCustomSql;
+import org.hibernate.sql.ast.spi.model.TableUpdateStandard;
 import org.hibernate.tool.schema.extract.spi.ColumnTypeInformation;
 import org.hibernate.type.BasicPluralType;
 import org.hibernate.type.BasicType;
@@ -118,7 +109,6 @@ import org.hibernate.type.descriptor.java.spi.JavaTypeRegistry;
 import org.hibernate.type.descriptor.jdbc.JdbcType;
 import org.hibernate.type.spi.TypeConfiguration;
 
-import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
@@ -128,7 +118,6 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -142,150 +131,117 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	private static final String TRUE_CONSTANT = "1=1";
 
 	private MilvusStatementDefinition milvusStatement;
-	private List<String> databaseHints;
 
-	public MilvusSqlAstTranslator(SessionFactoryImplementor sessionFactory, Statement statement) {
-		super(sessionFactory, statement);
+	public MilvusSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
+		super( request );
+	}
+
+	/**
+	 * The base translator reads the final statement from its SQL buffer,
+	 * so the JSON representation of the Milvus statement is written to it once the statement was built.
+	 */
+	private void finishStatement() {
+		final StringBuilder buffer = getSqlBuffer();
+		buffer.setLength( 0 );
+		buffer.append( MilvusJsonHelper.serializeDefinition( milvusStatement ) );
 	}
 
 	@Override
-	public String getSql() {
-		return MilvusJsonHelper.serializeDefinition( milvusStatement );
+	protected ReturningRenderingSupport getReturningRenderingSupport() {
+		// Milvus statements never render a returning clause, but the base translator needs a plan
+		// for inserts that return generated values. See #renderReturningClause(List)
+		return request -> request.returningColumns().isEmpty()
+				? new ReturningRenderingPlan.None()
+				: new ReturningRenderingPlan.Clause();
 	}
 
 	@Override
-	public void renderNamedSetReturningFunction(String functionName, List<? extends SqlAstNode> sqlAstArguments, AnonymousTupleTableGroupProducer tupleType, String tableIdentifierVariable, SqlAstNodeRenderingMode argumentRenderingMode) {
-		throw new UnsupportedOperationException();
+	protected void renderReturningClause(List<ColumnReference> returningColumns) {
+		// Nothing to render, since the buffer already contains the JSON representation of the statement
 	}
 
 	@Override
-	public T translate(JdbcParameterBindings jdbcParameterBindings, QueryOptions queryOptions) {
-		try {
-			databaseHints = queryOptions.getDatabaseHints();
-			return super.translate( jdbcParameterBindings, queryOptions );
-		}
-		finally {
-			databaseHints = null;
-		}
+	protected SetReturningFunctionRenderingSupport getSetReturningFunctionRenderingSupport() {
+		return request -> {
+			throw new UnsupportedOperationException();
+		};
 	}
 
+
+
+
 	@Override
-	public void visitSelectStatement(SelectStatement statement) {
+	protected void renderSelectStatement(SelectStatement statement) {
 		final QuerySpec querySpec = statement.getQuerySpec();
 		final List<Expression> groupByClauseExpressions = querySpec.getGroupByClauseExpressions();
+		if ( !statement.getCteStatements().isEmpty() ) {
+			throw new UnsupportedOperationException( "CTEs are not supported by Milvus" );
+		}
 		// To do group by, one must use a "search" instead of "query"
 		milvusStatement = groupByClauseExpressions != null && !groupByClauseExpressions.isEmpty()
 				? new MilvusSearch()
 				: new MilvusQuery();
-		super.visitSelectStatement( statement );
-		applyHints();
-	}
-
-	private void applyHints() {
-		if (databaseHints != null && !databaseHints.isEmpty()) {
-			for ( String databaseHint : databaseHints ) {
-				final int assignmentIndex = databaseHint.indexOf( '=' );
-				if ( assignmentIndex != -1 ) {
-					switch (databaseHint.substring( 0, assignmentIndex ) ) {
-						case MilvusDatabaseHints.CONSISTENCY_LEVEL -> applyConsistencyLevelHint( milvusStatement,
-								databaseHint.substring( assignmentIndex + 1 ) );
-					}
-				}
-			}
-		}
-	}
-
-	private void applyConsistencyLevelHint(MilvusStatementDefinition milvusStatement, String hintValue) {
-		final ConsistencyLevel consistencyLevel = ConsistencyLevel.valueOf( hintValue.toUpperCase( Locale.ROOT ) );
-		if ( milvusStatement instanceof AbstractMilvusQuery query ) {
-			query.setConsistencyLevel( consistencyLevel );
-		}
+		super.renderSelectStatement( statement );
+		finishStatement();
 	}
 
 	@Override
-	public void visitCteContainer(CteContainer cteContainer) {
-		if (!cteContainer.getCteObjects().isEmpty()) {
-			throw new UnsupportedOperationException( "CTEs are not supported by Milvus" );
-		}
-	}
-
-	@Override
-	public void visitDeleteStatement(DeleteStatement statement) {
+	protected void renderDeleteStatementOnly(DeleteStatement statement) {
 		milvusStatement = new MilvusDelete();
-		super.visitDeleteStatement( statement );
-		applyHints();
-	}
-
-	@Override
-	protected void visitDeleteStatementOnly(DeleteStatement statement) {
 		renderDeleteClause( statement );
-		if ( !hasNonTrivialFromClause( statement.getFromClause() ) ) {
-			visitWhereClausePredicate( statement.getRestriction() );
+		if ( hasNonTrivialFromClause( statement.getFromClause() ) ) {
+			throw new UnsupportedOperationException( "Joins in deletes are not supported by Milvus" );
 		}
-		else {
-			visitWhereClausePredicate( determineWhereClauseRestrictionWithJoinEmulation( statement ) );
-		}
+		visitWhereClausePredicate( statement.getRestriction() );
 		if ( !statement.getReturningColumns().isEmpty() ) {
 			throw new UnsupportedOperationException( "Returning columns in deletes are not supported by Milvus" );
 		}
+		finishStatement();
 	}
 
 	@Override
 	protected void renderDeleteClause(DeleteStatement statement) {
-		final Stack<Clause> clauseStack = getClauseStack();
-		try {
-			clauseStack.push( Clause.DELETE );
-			renderDmlTargetTableExpression( statement.getTargetTable() );
-		}
-		finally {
-			clauseStack.pop();
-		}
+		withClause( Clause.DELETE, () -> renderDmlTargetTableExpression( statement.getTargetTable() ) );
 	}
 
+
 	@Override
-	public void visitUpdateStatement(UpdateStatement statement) {
+	protected void renderUpdateStatementOnly(UpdateStatement statement) {
 		milvusStatement = new MilvusUpsert();
-		visitUpdateStatementOnly( statement );
-		applyHints();
-	}
-
-	@Override
-	protected void visitUpdateStatementOnly(UpdateStatement statement) {
 		renderUpdateClause( statement );
 		renderSetClause( statement.getAssignments() );
 		visitWhereClausePredicate( statement.getRestriction() );
 		if ( !statement.getReturningColumns().isEmpty() ) {
 			throw new UnsupportedOperationException( "Returning columns in updates are not supported by Milvus" );
 		}
+		finishStatement();
 	}
 
 	@Override
 	protected void renderUpdateClause(UpdateStatement updateStatement) {
-		final Stack<Clause> clauseStack = getClauseStack();
-		try {
-			clauseStack.push( Clause.UPDATE );
-			renderDmlTargetTableExpression( updateStatement.getTargetTable() );
-		}
-		finally {
-			clauseStack.pop();
-		}
+		withClause( Clause.UPDATE, () -> renderDmlTargetTableExpression( updateStatement.getTargetTable() ) );
 	}
 
 	@Override
-	public void visitInsertStatement(InsertSelectStatement statement) {
-		if (statement.getSourceSelectStatement() != null) {
+	protected void renderInsertStatement(InsertSelectStatement statement, InsertConflictRenderingPlan conflictPlan) {
+		if ( statement.getConflictClause() != null ) {
+			throw new UnsupportedOperationException( "Conflict clauses are not supported by Milvus" );
+		}
+		buildInsertStatement( statement );
+	}
+
+	private void buildInsertStatement(InsertSelectStatement statement) {
+		if ( statement.getSourceSelectStatement() != null ) {
 			throw new UnsupportedOperationException();
 		}
-		getCurrentClauseStack().push( Clause.INSERT );
-		try {
+		withClause( Clause.INSERT, () -> {
 			MilvusInsert insert = new MilvusInsert();
 			milvusStatement = insert;
 
-			insert.setCollectionName( statement.getMutationTarget().getIdentifierTableName() );
+			insert.setCollectionName( ( (LegacyMutationTarget<?>) statement.getMutationTarget() ).getIdentifierTableName() );
 			registerAffectedTable( statement.getTargetTable() );
 
-			getCurrentClauseStack().push( Clause.VALUES );
-			try {
+			withClause( Clause.VALUES, () -> {
 				final List<ColumnReference> targetColumns = statement.getTargetColumns();
 				for ( Values values : statement.getValuesList() ) {
 					final Map<String, MilvusTypedValue> valueMap = new LinkedHashMap<>();
@@ -301,30 +257,20 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					addDefaultEmbeddingDataIfNeeded( valueMap, statement );
 					insert.getData().add( valueMap );
 				}
-			}
-			finally {
-				getCurrentClauseStack().pop();
-			}
-
-			if ( !statement.getReturningColumns().isEmpty() ) {
-				visitReturningColumns( statement::getReturningColumns );
-			}
-		}
-		finally {
-			getCurrentClauseStack().pop();
-		}
-		applyHints();
+			} );
+		} );
+		finishStatement();
 	}
 
 	private void addDefaultEmbeddingDataIfNeeded(Map<String, MilvusTypedValue> valueMap, MutationStatement statement) {
-		addDefaultEmbeddingDataIfNeeded( valueMap, statement.getMutationTarget() );
+		addDefaultEmbeddingDataIfNeeded( valueMap, (LegacyMutationTarget<?>) statement.getMutationTarget() );
 	}
 
 	private void addDefaultEmbeddingDataIfNeeded(Map<String, MilvusTypedValue> valueMap, AbstractTableMutation<?> mutation) {
-		addDefaultEmbeddingDataIfNeeded( valueMap, mutation.getMutationTarget() );
+		addDefaultEmbeddingDataIfNeeded( valueMap, (LegacyMutationTarget<?>) mutation.getMutationTarget() );
 	}
 
-	private void addDefaultEmbeddingDataIfNeeded(Map<String, MilvusTypedValue> valueMap, MutationTarget<?> mutationTarget) {
+	private void addDefaultEmbeddingDataIfNeeded(Map<String, MilvusTypedValue> valueMap, LegacyMutationTarget<?> mutationTarget) {
 		if ( getDialect().getVersion().isBefore( 3 )
 			&& ((MilvusDialect) getDialect()).isAddMissingVectorField()
 			&& !hasVector( mutationTarget.getTargetPart() ) ) {
@@ -333,68 +279,58 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitAssignment(Assignment assignment) {
+	protected void renderAssignment(Assignment assignment) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitQueryGroup(QueryGroup queryGroup) {
+	protected void renderQueryGroup(QueryGroup queryGroup) {
 		throw new UnsupportedOperationException("QueryGroups are not supported by Milvus");
 	}
 
 	@Override
-	public void visitQuerySpec(QuerySpec querySpec) {
-		try {
-			getQueryPartStack().push( querySpec );
-			final Predicate havingClauseRestrictions = querySpec.getHavingClauseRestrictions();
-			if ( havingClauseRestrictions != null && !havingClauseRestrictions.isEmpty() ) {
-				throw new UnsupportedOperationException( "Having clause is not supported by Milvus" );
-			}
-			final List<SortSpecification> sortSpecifications = querySpec.getSortSpecifications();
-			if ( sortSpecifications != null && !sortSpecifications.isEmpty() ) {
-				final SortSpecification sortSpecification = sortSpecifications.get( 0 );
-				final Expression sortExpression = resolveAliasedExpression( sortSpecification.getSortExpression() );
+	protected void renderQueryClauses(QuerySpec querySpec) {
+		final Predicate havingClauseRestrictions = querySpec.getHavingClauseRestrictions();
+		if ( havingClauseRestrictions != null && !havingClauseRestrictions.isEmpty() ) {
+			throw new UnsupportedOperationException( "Having clause is not supported by Milvus" );
+		}
+		final List<SortSpecification> sortSpecifications = querySpec.getSortSpecifications();
+		if ( sortSpecifications != null && !sortSpecifications.isEmpty() ) {
+			final SortSpecification sortSpecification = sortSpecifications.get( 0 );
+			final Expression sortExpression = resolveAliasedExpression( sortSpecification.getSortExpression() );
 
-				final DistanceFunctionKind sortDistanceFunctionKind;
-				if ( sortSpecifications.size() == 1
-					&& sortExpression instanceof FunctionExpression sortFunction
-					&& (sortDistanceFunctionKind = getDistanceFunctionKind( sortFunction )) != null ) {
-					if ( sortDistanceFunctionKind.getDefaultOrder() != sortSpecification.getSortOrder() ) {
-						throw new UnsupportedOperationException(
-								"Milvus only supports ordering by vector distance in the natural order. For " + sortDistanceFunctionKind + " " + sortDistanceFunctionKind.getDefaultOrder() + " is expected but got " + sortSpecification.getSortOrder() );
-					}
-				}
-				else {
-					// todo (milvus): version 3.0 supports order_by for query and order_by_fields for search methods
-					throw new UnsupportedOperationException( "Milvus only supports ordering by vector distance" );
+			final DistanceFunctionKind sortDistanceFunctionKind;
+			if ( sortSpecifications.size() == 1
+				&& sortExpression instanceof FunctionExpression sortFunction
+				&& (sortDistanceFunctionKind = getDistanceFunctionKind( sortFunction )) != null ) {
+				if ( sortDistanceFunctionKind.getDefaultOrder() != sortSpecification.getSortOrder() ) {
+					throw new UnsupportedOperationException(
+							"Milvus only supports ordering by vector distance in the natural order. For " + sortDistanceFunctionKind + " " + sortDistanceFunctionKind.getDefaultOrder() + " is expected but got " + sortSpecification.getSortOrder() );
 				}
 			}
+			else {
+				// todo (milvus): version 3.0 supports order_by for query and order_by_fields for search methods
+				throw new UnsupportedOperationException( "Milvus only supports ordering by vector distance" );
+			}
+		}
 
-			visitSelectClause( querySpec.getSelectClause() );
-			visitFromClause( querySpec.getFromClause() );
-			visitWhereClausePredicate( querySpec.getWhereClauseRestrictions() );
-			visitGroupByClause( querySpec );
-			visitOffsetFetchClause( querySpec );
-			visitForUpdateClause( querySpec );
-		}
-		finally {
-			getQueryPartStack().pop();
-		}
+		visitSelectClause( querySpec.getSelectClause() );
+		renderMilvusFromClause( querySpec.getFromClause() );
+		visitWhereClausePredicate( querySpec.getWhereClauseRestrictions() );
+		visitGroupByClause( querySpec );
+		visitOffsetFetchClause( querySpec );
+		// The locking clause is rendered by the base translator after the query clauses
 	}
 
 	protected void visitWhereClausePredicate(Predicate whereClauseRestrictions) {
 		assert getSqlBuffer().isEmpty();
 
-		if ( milvusStatement instanceof MilvusUpsert upsert ) {
-			final Predicate predicate = Predicate.combinePredicates( whereClauseRestrictions, getAdditionalWherePredicate() );
-			if ( predicate == null || predicate.isEmpty() ) {
+		if ( milvusStatement instanceof MilvusUpsert ) {
+			if ( !hasWhere( whereClauseRestrictions ) ) {
 				throw new UnsupportedOperationException( "Milvus only supports updates by primary key" );
 			}
-			final List<Expression> idsValues = determineIdValues( predicate, true );
-			if ( idsValues.size() > 1 || !idsValues.isEmpty() && isArrayExpression( idsValues.get( 0 ) ) ) {
-				throw new UnsupportedOperationException("Milvus does not support updates for multiple ids");
-			}
-			upsert.getData().get( 0 ).put( getPrimaryKey().getSelectionExpression(), renderValue( idsValues.get( 0 ) ) );
+			// The id is extracted in renderWhereClause
+			visitWhereClause( whereClauseRestrictions );
 		}
 		else {
 			if ( milvusStatement instanceof MilvusQuery query ) {
@@ -448,15 +384,21 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		}
 	}
 
-	private Predicate getAdditionalWherePredicate() {
-		// todo: temporary, until we add the getter to ORM
-		try {
-			Field additionalWherePredicate = AbstractSqlAstTranslator.class.getField( "additionalWherePredicate" );
-			additionalWherePredicate.setAccessible( true );
-			return (Predicate) additionalWherePredicate.get( this );
+	@Override
+	protected void renderWhereClause(Predicate restrictions, Predicate additionalRestrictions) {
+		if ( milvusStatement instanceof MilvusUpsert upsert ) {
+			if ( restrictions != null && additionalRestrictions != null ) {
+				throw new UnsupportedOperationException( "Milvus only supports updates by primary key" );
+			}
+			final Predicate predicate = restrictions == null ? additionalRestrictions : restrictions;
+			final List<Expression> idsValues = determineIdValues( predicate, true );
+			if ( idsValues.size() > 1 || !idsValues.isEmpty() && isArrayExpression( idsValues.get( 0 ) ) ) {
+				throw new UnsupportedOperationException("Milvus does not support updates for multiple ids");
+			}
+			upsert.getData().get( 0 ).put( getPrimaryKey().getSelectionExpression(), renderValue( idsValues.get( 0 ) ) );
 		}
-		catch (Exception e) {
-			throw new RuntimeException( e );
+		else {
+			super.renderWhereClause( restrictions, additionalRestrictions );
 		}
 	}
 
@@ -514,13 +456,13 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitNullnessPredicate(NullnessPredicate nullnessPredicate) {
+	protected void renderNullnessPredicate(NullnessPredicate nullnessPredicate) {
 		final ColumnReference columnReference;
 		if ( getDialect().getVersion().isSameOrAfter( 3 )
 				|| (columnReference = nullnessPredicate.getExpression().getColumnReference()) == null
 				|| columnReference.getExpressionType() == null
 				|| !isVector( columnReference.getExpressionType().getJdbcType().getDefaultSqlTypeCode() ) ) {
-			super.visitNullnessPredicate( nullnessPredicate );
+			super.renderNullnessPredicate( nullnessPredicate );
 		}
 		else {
 			// Before Milvus 3.0 vectors couldn't be null, so we can render a constant predicate instead
@@ -577,18 +519,12 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 
 	@Override
 	protected void renderCasted(Expression expression) {
-		visitParameterAsParameter( (JdbcParameter) expression );
+		renderBoundParameter( (JdbcParameter) expression );
 	}
 
 	@Override
 	protected void renderWrappedParameter(JdbcParameter jdbcParameter) {
-		visitParameterAsParameter( jdbcParameter );
-	}
-
-	@Override
-	protected void visitParameterAsParameter(JdbcParameter jdbcParameter) {
-		super.visitParameterAsParameter( jdbcParameter );
-		addParameterRegistration( getParameterBinders().size() );
+		renderBoundParameter( jdbcParameter );
 	}
 
 	private void addParameterRegistration(int position) {
@@ -617,16 +553,21 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 
 	@Override
 	protected void renderParameterAsParameter(int position, JdbcParameter jdbcParameter) {
+		renderFilterTemplateParameter( position );
+	}
+
+	private void renderFilterTemplateParameter(int position) {
 		appendSql( "{p" );
 		appendSql( position );
 		appendSql( '}' );
+		addParameterRegistration( position );
 	}
 
 	@Override
-	public void visitColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
+	protected void renderColumnWriteFragment(ColumnWriteFragment columnWriteFragment) {
 		final Collection<ColumnValueParameter> parameters = columnWriteFragment.getParameters();
 		if ( parameters.isEmpty() ) {
-			super.visitColumnWriteFragment( columnWriteFragment );
+			super.renderColumnWriteFragment( columnWriteFragment );
 		}
 		else if ( parameters.size() > 1 || !columnWriteFragment.getFragment().equals( "?" )) {
 			throw new UnsupportedOperationException( "Milvus only supports simple column write fragments, but got: " + columnWriteFragment.getFragment() );
@@ -637,7 +578,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitInListPredicate(InListPredicate inListPredicate) {
+	protected void renderInListPredicate(InListPredicate inListPredicate) {
 		final List<Expression> listExpressions = inListPredicate.getListExpressions();
 		if ( listExpressions.isEmpty() ) {
 			appendSql( "1=" + ( inListPredicate.isNegated() ? "1" : "0" ) );
@@ -725,7 +666,6 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					}
 			);
 			renderParameterAsParameter( parameterPosition, arrayParameter );
-			addParameterRegistration( parameterPosition );
 		}
 		else {
 			appendSql( '[' );
@@ -805,14 +745,14 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitInArrayPredicate(InArrayPredicate inArrayPredicate) {
-		inArrayPredicate.accept( this );
+	protected void renderInArrayPredicate(InArrayPredicate inArrayPredicate) {
+		inArrayPredicate.getTestExpression().accept( this );
 		appendSql( " in " );
 		inArrayPredicate.getArrayParameter().accept( this );
 	}
 
 	@Override
-	public void visitLikePredicate(LikePredicate likePredicate) {
+	protected void renderLikePredicateExpression(LikePredicate likePredicate) {
 		if (!likePredicate.isCaseSensitive()) {
 			throw new UnsupportedOperationException( "Case-insensitive LIKE is not supported by Milvus" );
 		}
@@ -829,16 +769,16 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
+	protected void renderBinaryArithmeticExpression(BinaryArithmeticExpression arithmeticExpression) {
 		appendSql( OPEN_PARENTHESIS );
-		visitArithmeticOperand( arithmeticExpression.getLeftHandOperand() );
+		renderArithmeticOperand( arithmeticExpression.getLeftHandOperand() );
 		appendSql( arithmeticExpression.getOperator().getOperatorSqlTextString() );
-		visitArithmeticOperand( arithmeticExpression.getRightHandOperand() );
+		renderArithmeticOperand( arithmeticExpression.getRightHandOperand() );
 		appendSql( CLOSE_PARENTHESIS );
 	}
 
 	@Override
-	public void visitBetweenPredicate(BetweenPredicate betweenPredicate) {
+	protected void renderBetweenPredicate(BetweenPredicate betweenPredicate) {
 		final Expression expression = betweenPredicate.getExpression();
 		final DistanceFunctionKind distanceFunctionKind;
 		if ( expression instanceof FunctionExpression functionExpression
@@ -915,7 +855,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	private boolean isPrimaryKey(ColumnReference columnReference) {
-		final Statement statement = getStatementStack().getCurrent();
+		final Statement statement = getCurrentStatement();
 		final SelectableMapping primaryKey;
 		if ( statement instanceof SelectStatement selectStatement ) {
 			final List<TableGroup> roots = selectStatement.getQuerySpec().getFromClause().getRoots();
@@ -927,7 +867,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		else if ( statement instanceof MutationStatement mutationStatement ) {
 			final String targetAlias = mutationStatement.getTargetTable().getIdentificationVariable();
 			primaryKey = targetAlias.equals( columnReference.getQualifier() )
-					? findPrimaryKey( mutationStatement.getMutationTarget().getTargetPart() )
+					? findPrimaryKey( ((LegacyMutationTarget<?>) mutationStatement.getMutationTarget()).getTargetPart() )
 					: null;
 		}
 		else {
@@ -937,7 +877,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	private SelectableMapping getPrimaryKey() {
-		final Statement statement = getStatementStack().getCurrent();
+		final Statement statement = getCurrentStatement();
 		final ModelPartContainer targetPart;
 		if ( statement instanceof SelectStatement selectStatement ) {
 			final List<TableGroup> roots = selectStatement.getQuerySpec().getFromClause().getRoots();
@@ -946,7 +886,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			targetPart = tableGroup.getModelPart();
 		}
 		else if ( statement instanceof MutationStatement mutationStatement ) {
-			targetPart = mutationStatement.getMutationTarget().getTargetPart();
+			targetPart = ((LegacyMutationTarget<?>) mutationStatement.getMutationTarget()).getTargetPart();
 		}
 		else {
 			throw new UnsupportedOperationException( "Unsupported statement type: " + statement );
@@ -979,13 +919,10 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			if ( partitionExpressions.size() != 1 ) {
 				throw new UnsupportedOperationException( "Multiple GROUP BY clause elements are not supported by Milvus" );
 			}
-			try {
-				getClauseStack().push( Clause.GROUP );
-				visitPartitionExpressions( partitionExpressions, SelectItemReferenceStrategy.EXPRESSION );
-			}
-			finally {
-				getClauseStack().pop();
-			}
+			withClause(
+					Clause.GROUP,
+					() -> visitPartitionExpressions( partitionExpressions, SelectItemReferenceStrategy.EXPRESSION )
+			);
 		}
 	}
 
@@ -1001,20 +938,12 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		}
 	}
 
-	@Override
-	public void visitSortSpecification(SortSpecification sortSpecification) {
-		throw new UnsupportedOperationException();
-	}
 
 	@Override
 	protected void renderOffset(Expression offsetExpression, boolean renderOffsetRowsKeyword) {
-		getClauseStack().push( Clause.OFFSET );
-		try {
+		withClause( Clause.OFFSET, () -> {
 			renderOffsetExpression( offsetExpression );
-		}
-		finally {
-			getClauseStack().pop();
-		}
+		} );
 	}
 
 	@Override
@@ -1022,13 +951,9 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		if ( fetchClauseType != null && fetchClauseType != FetchClauseType.ROWS_ONLY ) {
 			throw new UnsupportedOperationException( "Fetch clause " + fetchClauseType + " is not supported by Milvus" );
 		}
-		getClauseStack().push( Clause.FETCH );
-		try {
+		withClause( Clause.FETCH, () -> {
 			renderFetchExpression( fetchExpression );
-		}
-		finally {
-			getClauseStack().pop();
-		}
+		} );
 	}
 
 	@Override
@@ -1052,21 +977,14 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitSelectClause(SelectClause selectClause) {
-		getClauseStack().push( Clause.SELECT );
-
-		try {
-			if ( selectClause.isDistinct() ) {
-				throw new UnsupportedOperationException( "Distinct clause is not supported by Milvus" );
-			}
-			visitSqlSelections( selectClause );
-			renderVirtualSelections( selectClause );
-			// Clear out the commas
-			getSqlBuffer().setLength( 0 );
+	protected void renderSelectClause(SelectClause selectClause) {
+		if ( selectClause.isDistinct() ) {
+			throw new UnsupportedOperationException( "Distinct clause is not supported by Milvus" );
 		}
-		finally {
-			getClauseStack().pop();
-		}
+		renderSelectItems( selectClause );
+		renderVirtualSelections( selectClause );
+		// Clear out the commas
+		getSqlBuffer().setLength( 0 );
 	}
 
 	@Override
@@ -1549,28 +1467,25 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			}
 		}
 	}
-	@Override
-	public void visitFromClause(FromClause fromClause) {
+	private void renderMilvusFromClause(FromClause fromClause) {
 		if ( fromClause == null || fromClause.getRoots().isEmpty() ) {
 			throw new UnsupportedOperationException( "Milvus doesn't support an empty from clause" );
 		}
-		else {
-			renderFromClauseSpaces( fromClause );
+		if ( fromClause.getRoots().size() > 1 ) {
+			throw new UnsupportedOperationException( "Milvus doesn't support multiple from clause items" );
 		}
-	}
-
-	@Override
-	protected boolean renderNamedTableReference(NamedTableReference tableReference, LockMode lockMode) {
+		final TableGroup root = fromClause.getRoots().get( 0 );
+		if ( root.hasRealJoins() ) {
+			throw new UnsupportedOperationException( "Milvus doesn't support joins" );
+		}
+		if ( !( root.getPrimaryTableReference() instanceof NamedTableReference tableReference ) ) {
+			throw new UnsupportedOperationException( "Milvus only supports named table references" );
+		}
 		final AbstractMilvusQuery milvusQuery = (AbstractMilvusQuery) milvusStatement;
-		if ( milvusQuery.getCollectionName() != null ) {
-			if ( milvusQuery.getCollectionName().equals( tableReference.getTableId() ) ) {
-				throw new UnsupportedOperationException( "Milvus doesn't support multiple from clause items" );
-			}
-		}
 		milvusQuery.setCollectionName( tableReference.getTableId() );
 		registerAffectedTable( tableReference );
-		return false;
 	}
+
 
 	@Override
 	protected void renderDmlTargetTableExpression(NamedTableReference tableReference) {
@@ -1585,193 +1500,175 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		return null;
 	}
 
+
+
+
+
 	@Override
-	public void visitValuesTableReference(ValuesTableReference tableReference) {
+	protected void renderNestedColumnReference(NestedColumnReference nestedColumnReference) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitQueryPartTableReference(QueryPartTableReference tableReference) {
+	protected void renderAggregateColumnWriteExpression(AggregateColumnWriteExpression aggregateColumnWriteExpression) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitFunctionTableReference(FunctionTableReference tableReference) {
+	protected void renderExtractUnit(ExtractUnit extractUnit) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitTableReferenceJoin(TableReferenceJoin tableReferenceJoin) {
+	protected void renderFormat(Format format) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitNestedColumnReference(NestedColumnReference nestedColumnReference) {
+	protected void renderDistinct(Distinct distinct) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitAggregateColumnWriteExpression(AggregateColumnWriteExpression aggregateColumnWriteExpression) {
+	protected void renderOverflow(Overflow overflow) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitExtractUnit(ExtractUnit extractUnit) {
+	protected void renderTrimSpecification(TrimSpecification trimSpecification) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitFormat(Format format) {
+	protected void renderCastTarget(CastTarget castTarget) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitDistinct(Distinct distinct) {
+	protected void renderAnsiCaseSearchedExpression(CaseSearchedExpression caseSearchedExpression, Consumer<Expression> resultRenderer) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitOverflow(Overflow overflow) {
+	protected void renderAnsiCaseSimpleExpression(CaseSimpleExpression caseSimpleExpression, Consumer<Expression> resultRenderer) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitTrimSpecification(TrimSpecification trimSpecification) {
+	protected void renderAny(Any any) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitCastTarget(CastTarget castTarget) {
+	protected void renderEvery(Every every) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	protected void visitAnsiCaseSearchedExpression(CaseSearchedExpression caseSearchedExpression, Consumer<Expression> resultRenderer) {
+	protected void renderSummarization(Summarization every) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	protected void visitAnsiCaseSimpleExpression(CaseSimpleExpression caseSimpleExpression, Consumer<Expression> resultRenderer) {
+	protected void renderOver(Over<?> over) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitAny(Any any) {
+	protected void renderSqlSelectionExpression(SqlSelectionExpression expression) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitEvery(Every every) {
+	protected void renderEntityTypeLiteral(EntityTypeLiteral expression) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitSummarization(Summarization every) {
+	protected void renderEmbeddableTypeLiteral(EmbeddableTypeLiteral expression) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitOver(Over<?> over) {
+	protected void renderTuple(SqlTuple tuple) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitSqlSelectionExpression(SqlSelectionExpression expression) {
+	protected void renderCollation(Collation collation) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitEntityTypeLiteral(EntityTypeLiteral expression) {
+	protected void renderUnaryOperationExpression(UnaryOperation unaryOperationExpression) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitEmbeddableTypeLiteral(EmbeddableTypeLiteral expression) {
+	protected void renderModifiedSubQueryExpression(ModifiedSubQueryExpression expression) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitTuple(SqlTuple tuple) {
+	protected void renderBooleanExpressionPredicate(BooleanExpressionPredicate booleanExpressionPredicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitCollation(Collation collation) {
+	protected void renderFilterPredicate(FilterPredicate filterPredicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitUnaryOperationExpression(UnaryOperation unaryOperationExpression) {
+	protected void renderFilterFragmentPredicate(FilterPredicate.FilterFragmentPredicate fragmentPredicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitModifiedSubQueryExpression(ModifiedSubQueryExpression expression) {
+	protected void renderSqlFragmentPredicate(SqlFragmentPredicate predicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitBooleanExpressionPredicate(BooleanExpressionPredicate booleanExpressionPredicate) {
+	protected void renderInSubQueryPredicate(InSubQueryPredicate inSubQueryPredicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitFilterPredicate(FilterPredicate filterPredicate) {
+	protected void renderExistsPredicate(ExistsPredicate existsPredicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitFilterFragmentPredicate(FilterPredicate.FilterFragmentPredicate fragmentPredicate) {
+	protected void renderThruthnessPredicate(ThruthnessPredicate predicate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitSqlFragmentPredicate(SqlFragmentPredicate predicate) {
+	protected void renderDurationUnit(DurationUnit durationUnit) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitInSubQueryPredicate(InSubQueryPredicate inSubQueryPredicate) {
+	protected void renderDuration(Duration duration) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitExistsPredicate(ExistsPredicate existsPredicate) {
+	protected void renderConversion(Conversion conversion) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitThruthnessPredicate(ThruthnessPredicate predicate) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public void visitDurationUnit(DurationUnit durationUnit) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public void visitDuration(Duration duration) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public void visitConversion(Conversion conversion) {
-		throw new UnsupportedOperationException();
-	}
-
-	@Override
-	public void visitStandardTableInsert(TableInsertStandard tableInsert) {
-		getCurrentClauseStack().push( Clause.INSERT );
-		try {
+	protected void renderStandardTableInsert(TableInsertStandard tableInsert) {
+		withClause( Clause.INSERT, () -> {
 			MilvusInsert insert = new MilvusInsert();
 			milvusStatement = insert;
 
 			insert.setCollectionName( tableInsert.getMutatingTable().getTableName() );
 			registerAffectedTable( tableInsert.getMutatingTable().getTableName() );
 
-			getCurrentClauseStack().push( Clause.VALUES );
-			try {
+			withClause( Clause.VALUES, () -> {
 				Map<String, MilvusTypedValue> values = new LinkedHashMap<>();
 				tableInsert.forEachValueBinding( (columnPosition, columnValueBinding) -> {
 					final ColumnWriteFragment valueExpression = columnValueBinding.getValueExpression();
@@ -1794,19 +1691,9 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 				} );
 				addDefaultEmbeddingDataIfNeeded( values, tableInsert );
 				insert.getData().add( values );
-			}
-			finally {
-				getCurrentClauseStack().pop();
-			}
-
-			if ( tableInsert.getNumberOfReturningColumns() > 0 ) {
-				visitReturningColumns( tableInsert::getReturningColumns );
-			}
-		}
-		finally {
-			getCurrentClauseStack().pop();
-		}
-		applyHints();
+			} );
+		} );
+		finishStatement();
 	}
 
 	private boolean hasVector(ModelPartContainer modelPartContainer) {
@@ -1845,81 +1732,95 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	public void visitCustomTableInsert(TableInsertCustomSql tableInsert) {
+	protected void renderCustomTableInsert(TableInsertCustomSql tableInsert) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitStandardTableDelete(TableDeleteStandard tableDelete) {
-		if ( tableDelete.getNumberOfOptimisticLockBindings() > 0 ) {
-			throw new UnsupportedOperationException( "Optimistic locking not supported on Milvus" );
-		}
+	protected void renderStandardTableDelete(TableDeleteStandard tableDelete) {
+		MilvusDelete delete = new MilvusDelete();
+		milvusStatement = delete;
 
-		getCurrentClauseStack().push( Clause.DELETE );
-		try {
-			MilvusDelete delete = new MilvusDelete();
-			milvusStatement = delete;
+		delete.setCollectionName( tableDelete.getMutatingTable().getTableName() );
+		registerAffectedTable( tableDelete.getMutatingTable().getTableName() );
 
-			delete.setCollectionName( tableDelete.getMutatingTable().getTableName() );
-			registerAffectedTable( tableDelete.getMutatingTable().getTableName() );
+		withClause( Clause.WHERE, () -> {
+			if ( tableDelete.getWhereFragment() == null && tableDelete.getNumberOfOptimisticLockBindings() == 0 ) {
+				final ArrayList<MilvusTypedValue> values = new ArrayList<>( 1 );
+				tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
+					values.add( renderValue( columnValueBinding.getValueExpression() ) );
+				} );
+				delete.setIds( values );
+			}
+			else {
+				// Non-key restrictions like e.g. a discriminator or version restriction require a filter
+				tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
+					if ( columnPosition > 0 ) {
+						appendSql( " and " );
+					}
+					appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
+					appendSql( "==" );
+					renderFilterValue( columnValueBinding.getValueExpression() );
+				} );
 
-			getCurrentClauseStack().push( Clause.WHERE );
-			try {
-				if ( tableDelete.getWhereFragment() == null ) {
-					final ArrayList<MilvusTypedValue> values = new ArrayList<>( 1 );
-					tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
-						values.add( renderValue( columnValueBinding.getValueExpression() ) );
-					} );
-					delete.setIds( values );
-				}
-				else {
-					tableDelete.forEachKeyBinding( (columnPosition, columnValueBinding) -> {
-						appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
+				tableDelete.forEachOptimisticLockBinding( (columnPosition, columnValueBinding) -> {
+					appendSql( " and " );
+					appendSql( columnValueBinding.getColumnReference().getColumnExpression() );
+					final ColumnWriteFragment valueExpression = columnValueBinding.getValueExpression();
+					if ( valueExpression == null || valueExpression.getFragment() == null ) {
+						appendSql( " is null" );
+					}
+					else {
 						appendSql( "==" );
-						columnValueBinding.getValueExpression().accept( this );
+						renderFilterValue( valueExpression );
+					}
+				} );
 
-						if ( columnPosition < tableDelete.getNumberOfKeyBindings() - 1 ) {
-							appendSql( " and " );
-						}
-					} );
-
+				if ( tableDelete.getWhereFragment() != null ) {
 					appendSql( " and (" );
 					appendSql( tableDelete.getWhereFragment() );
 					appendSql( ")" );
-
-					delete.setFilter( determineFilter() );
-					getSqlBuffer().setLength( 0 );
 				}
+
+				delete.setFilter( determineFilter() );
+				getSqlBuffer().setLength( 0 );
 			}
-			finally {
-				getCurrentClauseStack().pop();
-			}
+		} );
+		finishStatement();
+	}
+
+	/**
+	 * Renders a column write fragment into a filter expression,
+	 * using filter template values for parameters.
+	 */
+	private void renderFilterValue(ColumnWriteFragment valueExpression) {
+		if ( valueExpression.getParameters().isEmpty() ) {
+			appendSql( valueExpression.getFragment() );
 		}
-		finally {
-			getCurrentClauseStack().pop();
+		else {
+			final MilvusParameterValue parameterValue = (MilvusParameterValue) renderValue( valueExpression );
+			renderFilterTemplateParameter( parameterValue.position() );
 		}
-		applyHints();
 	}
 
 	@Override
-	public void visitCustomTableDelete(TableDeleteCustomSql tableDelete) {
+	protected void renderCustomTableDelete(TableDeleteCustomSql tableDelete) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitStandardTableUpdate(TableUpdateStandard tableUpdate) {
+	protected void renderStandardTableUpdate(TableUpdateStandard tableUpdate) {
 		if ( tableUpdate.getNumberOfOptimisticLockBindings() > 0 ) {
 			throw new UnsupportedOperationException( "Optimistic locking not supported on Milvus" );
 		}
-		if ( tableUpdate.getWhereFragment() != null ) {
+		else if ( tableUpdate.getWhereFragment() != null ) {
 			throw new UnsupportedOperationException( "Non-id predicates are not supported for updates on Milvus" );
 		}
-		if ( tableUpdate.getNumberOfReturningColumns() > 0 ) {
+		else if ( tableUpdate.getNumberOfReturningColumns() > 0 ) {
 			throw new UnsupportedOperationException( "Returning clause is not supported for updates on Milvus" );
 		}
 
-		getCurrentClauseStack().push( Clause.UPDATE );
-		try {
+		withClause( Clause.UPDATE, () -> {
 			MilvusUpsert update = new MilvusUpsert();
 			milvusStatement = update;
 
@@ -1929,40 +1830,29 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			Map<String, MilvusTypedValue> data = new LinkedHashMap<>();
 			update.setData( List.of( data ) );
 
-			getCurrentClauseStack().push( Clause.SET );
-			try {
+			withClause( Clause.SET, () -> {
 				tableUpdate.forEachValueBinding( (columnPosition, columnValueBinding) -> {
 					data.put( columnValueBinding.getColumnReference().getColumnExpression(), renderValue( columnValueBinding.getValueExpression() ) );
 				} );
 				addDefaultEmbeddingDataIfNeeded( data, tableUpdate );
-			}
-			finally {
-				getCurrentClauseStack().pop();
-			}
+			} );
 
-			getCurrentClauseStack().push( Clause.WHERE );
-			try {
+			withClause( Clause.WHERE, () -> {
 				tableUpdate.forEachKeyBinding( (position, columnValueBinding) -> {
 					data.put( columnValueBinding.getColumnReference().getColumnExpression(), renderValue( columnValueBinding.getValueExpression() ) );
 				} );
-			}
-			finally {
-				getCurrentClauseStack().pop();
-			}
-		}
-		finally {
-			getCurrentClauseStack().pop();
-		}
-		applyHints();
+			} );
+		} );
+		finishStatement();
 	}
 
 	@Override
-	public void visitOptionalTableUpdate(OptionalTableUpdate tableUpdate) {
+	protected void renderOptionalTableUpdate(OptionalTableUpdate tableUpdate) {
 		throw new UnsupportedOperationException();
 	}
 
 	@Override
-	public void visitCustomTableUpdate(TableUpdateCustomSql tableUpdate) {
+	protected void renderCustomTableUpdate(TableUpdateCustomSql tableUpdate) {
 		throw new UnsupportedOperationException();
 	}
 }
