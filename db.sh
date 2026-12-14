@@ -2,7 +2,7 @@
 
 ###############################################################################
 # Detect container cli (Docker/Podman)
-# Docker has priority to make CI builds more stable/predictable
+# Docker has priority for historical reasons.
 # (Jenkins is currently better configured to deal with Docker)
 ###############################################################################
 if command -v docker > /dev/null; then
