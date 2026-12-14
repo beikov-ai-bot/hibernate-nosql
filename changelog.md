@@ -1,5 +1,13 @@
 # Hibernate NoSQL Changelog
 
+## 1.1.0.Alpha1 (2026-12-14)
+
+[Full changelog](https://hibernate.atlassian.net/projects/HNSQL/versions/40588)
+
+
+### Task
+* [HNSQL-11](https://hibernate.atlassian.net/browse/HNSQL-11) - Upgrade to Hibernate ORM 8.0.0.CR3
+
 ## 1.0.0.Alpha4 (2026-11-03)
 
 [Full changelog](https://hibernate.atlassian.net/projects/HNSQL/versions/40540)
