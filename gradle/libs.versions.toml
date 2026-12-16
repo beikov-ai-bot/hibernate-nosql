@@ -23,7 +23,7 @@ junitJupiterPlatformGradlePlugin = "1.0.3"
 assertj = "3.27.7"
 log4j = "2.26.1"
 jacksonAnnotations = "2.23"
-jackson = "2.23.0"
+jackson = "2.23.1"
 
 # JDBC Libs
 h2 = "2.5.252"
