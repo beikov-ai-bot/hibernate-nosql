@@ -6,6 +6,7 @@ package org.hibernate.milvus.jdbc.internal;
 
 import org.hibernate.Version;
 
+import org.hibernate.milvus.MilvusDialect;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
@@ -93,26 +94,12 @@ public class MilvusDatabaseMetaData implements DatabaseMetaData {
 
 	@Override
 	public int getDatabaseMajorVersion() throws SQLException {
-		final String[] versionParts = getDatabaseProductVersion().split("\\.");
-		try {
-			return Integer.parseInt( versionParts[0] );
-		}
-		catch ( NumberFormatException e ) {
-			return 0;
-		}
+		return MilvusDialect.parseVersion( getDatabaseProductVersion() ).getMajor();
 	}
 
 	@Override
 	public int getDatabaseMinorVersion() throws SQLException {
-		final String[] versionParts = Version.getVersionString().split( "\\." );
-		if ( versionParts.length > 1 ) {
-			try {
-				return Integer.parseInt( versionParts[1] );
-			}
-			catch (NumberFormatException e) {
-			}
-		}
-		return 0;
+		return MilvusDialect.parseVersion( getDatabaseProductVersion() ).getMinor();
 	}
 
 	@Override

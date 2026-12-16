@@ -37,7 +37,6 @@ import org.hibernate.engine.config.spi.StandardConverters;
 import org.hibernate.engine.jdbc.dialect.spi.DialectResolutionInfo;
 import org.hibernate.engine.jdbc.env.spi.IdentifierCaseStrategy;
 import org.hibernate.engine.jdbc.env.spi.IdentifierHelper;
-import org.hibernate.internal.util.StringHelper;
 import org.hibernate.mapping.ForeignKey;
 import org.hibernate.mapping.Index;
 import org.hibernate.mapping.Table;
@@ -125,7 +124,7 @@ import static org.hibernate.type.SqlTypes.VARCHAR;
  */
 public class MilvusDialect extends Dialect {
 
-	private static final Pattern VERSION_PATTERN = Pattern.compile( "\\d+\\.\\d+(\\.\\d+)?-.+" );
+	private static final Pattern VERSION_PATTERN = Pattern.compile( "v?(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?(?:[-+].*)?" );
 	private static final DatabaseVersion MINIMUM_VERSION = DatabaseVersion.make( 2, 5 );
 
 	private final boolean supportsText;
@@ -183,15 +182,9 @@ public class MilvusDialect extends Dialect {
 		DatabaseVersion databaseVersion = null;
 		final Matcher matcher = VERSION_PATTERN.matcher( versionString == null ? "" : versionString );
 		if ( matcher.matches() ) {
-			final int dashPosition = versionString.indexOf( '-' );
-			final String plainVersion = dashPosition == -1
-					? versionString
-					: versionString.substring( 0, dashPosition );
-			final String[] versionParts = StringHelper.split( ".", plainVersion );
-			// if we got to this point, there is at least a major version, so no need to check [].length > 0
-			int majorVersion = parseInt( versionParts[0] );
-			int minorVersion = versionParts.length > 1 ? parseInt( versionParts[1] ) : 0;
-			int microVersion = versionParts.length > 2 ? parseInt( versionParts[2] ) : 0;
+			final int majorVersion = parseInt( matcher.group( 1 ) );
+			final int minorVersion = matcher.group( 2 ) != null ? parseInt( matcher.group( 2 ) ) : 0;
+			final int microVersion = matcher.group( 3 ) != null ? parseInt( matcher.group( 3 ) ) : 0;
 			databaseVersion = new SimpleDatabaseVersion( majorVersion, minorVersion, microVersion );
 		}
 		if ( databaseVersion == null ) {
