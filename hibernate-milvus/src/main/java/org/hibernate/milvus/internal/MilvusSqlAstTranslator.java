@@ -5,6 +5,7 @@
 package org.hibernate.milvus.internal;
 
 import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingPlan;
+import org.hibernate.dialect.sql.ast.spi.InsertConflictRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.ReturningRenderingPlan;
 import org.hibernate.dialect.sql.ast.spi.ReturningRenderingSupport;
 import org.hibernate.dialect.sql.ast.spi.SetReturningFunctionRenderingSupport;
@@ -44,6 +45,7 @@ import org.hibernate.milvus.jdbc.MilvusStringValue;
 import org.hibernate.milvus.jdbc.MilvusTypedValue;
 import org.hibernate.milvus.jdbc.MilvusUpsert;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
+import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.SortDirection;
 import org.hibernate.query.common.FetchClauseType;
 import org.hibernate.query.sqm.ComparisonOperator;
@@ -59,6 +61,7 @@ import org.hibernate.sql.ast.spi.query.expression.*;
 import org.hibernate.sql.ast.spi.query.from.FromClause;
 import org.hibernate.sql.ast.spi.query.from.NamedTableReference;
 import org.hibernate.sql.ast.spi.query.from.TableGroup;
+import org.hibernate.sql.ast.spi.query.insert.ConflictClause;
 import org.hibernate.sql.ast.spi.query.insert.InsertSelectStatement;
 import org.hibernate.sql.ast.spi.query.insert.Values;
 import org.hibernate.sql.ast.spi.query.predicate.BetweenPredicate;
@@ -223,20 +226,47 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	@Override
-	protected void renderInsertStatement(InsertSelectStatement statement, InsertConflictRenderingPlan conflictPlan) {
-		if ( statement.getConflictClause() != null ) {
-			throw new UnsupportedOperationException( "Conflict clauses are not supported by Milvus" );
-		}
-		buildInsertStatement( statement );
+	protected InsertConflictRenderingSupport getInsertConflictRenderingSupport() {
+		return request -> switch ( request.action() ) {
+			case NONE -> new InsertConflictRenderingPlan.None();
+			// Milvus has no ignore-on-duplicate insert, but an upsert replaces the row with the same primary key
+			case DO_UPDATE -> {
+				if ( request.constraintName() != null || request.predicate() != null ) {
+					throw new IllegalQueryOperationException(
+							"Insert conflict 'do update' clause with constraint name or predicate is not supported by Milvus" );
+				}
+				yield new InsertConflictRenderingPlan.Standard();
+			}
+			case DO_NOTHING -> throw new IllegalQueryOperationException(
+					"Insert conflict 'do nothing' clause is not supported by Milvus" );
+		};
 	}
 
-	private void buildInsertStatement(InsertSelectStatement statement) {
+	@Override
+	protected void renderInsertStatement(InsertSelectStatement statement, InsertConflictRenderingPlan conflictPlan) {
+		final ConflictClause conflictClause = statement.getConflictClause();
+		if ( conflictClause == null ) {
+			buildInsertStatement( statement, false );
+			return;
+		}
+		// Milvus upserts always apply to the primary key and replace the whole row
+		final List<String> constraintColumnNames = conflictClause.getConstraintColumnNames();
+		if ( !conflictClause.isDoUpdate()
+				|| !constraintColumnNames.isEmpty() && !( constraintColumnNames.size() == 1
+						&& constraintColumnNames.get( 0 ).equals( getPrimaryKey().getSelectionExpression() ) ) ) {
+			throw new IllegalQueryOperationException(
+					"Milvus only supports insert conflict clauses that update on conflict of the primary key" );
+		}
+		buildInsertStatement( statement, true );
+	}
+
+	private void buildInsertStatement(InsertSelectStatement statement, boolean upsert) {
 		if ( statement.getSourceSelectStatement() != null ) {
 			throw new UnsupportedOperationException();
 		}
 		withClause( Clause.INSERT, () -> {
-			MilvusInsert insert = new MilvusInsert();
-			milvusStatement = insert;
+			final MilvusInsertOrUpdate insert = upsert ? new MilvusUpsert() : new MilvusInsert();
+			milvusStatement = (MilvusStatementDefinition) insert;
 
 			insert.setCollectionName( ( (LegacyMutationTarget<?>) statement.getMutationTarget() ).getIdentifierTableName() );
 			registerAffectedTable( statement.getTargetTable() );
@@ -473,6 +503,32 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 				appendSql( "1=0" );
 			}
 		}
+	}
+
+	private MilvusTypedValue determineDistanceFilterValue(
+			DistanceFunctionKind distanceFunctionKind,
+			DistanceFunctionKind.FloatOffset offset,
+			JdbcParameter jdbcParameter,
+			MilvusTypedValue literalValue) {
+		if ( offset == null ) {
+			return null;
+		}
+		final Function<Double, Float> valueTransformer = distanceFunctionKind.distanceFilterValueTransformer( offset );
+		if ( jdbcParameter != null ) {
+			// The list of parameter binders is read-only, so add a transforming binder as new parameter
+			return new MilvusParameterValue( addParameterBinder( (JdbcParameter) distanceFunctionKind
+					.wrapDistanceFilterParameterBinder( jdbcParameter.getParameterBinder(), valueTransformer ) ) );
+		}
+		else {
+			return new MilvusNumberValue( valueTransformer.apply( ( (MilvusNumberValue) literalValue ).value().doubleValue() ) );
+		}
+	}
+
+	private static JdbcParameter unwrapJdbcParameter(Expression expression) {
+		if ( expression instanceof SqmParameterInterpretation interpretation ) {
+			expression = interpretation.getResolvedExpression();
+		}
+		return expression instanceof JdbcParameter jdbcParameter ? jdbcParameter : null;
 	}
 
 	private MilvusTypedValue renderValue(Expression expression) {
@@ -1136,15 +1192,26 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		if ( searchParams == null ) {
 			searchRequest.setSearchParams( searchParams = new HashMap<>( 2 ) );
 		}
-		final MilvusTypedValue expressionTypedValue = renderValue( expression );
+		// Parameters must not be rendered as regular parameter, because the distance filters need transformed values,
+		// which are bound through dedicated parameter binders
+		final JdbcParameter jdbcParameter = unwrapJdbcParameter( expression );
+		final MilvusTypedValue literalValue = jdbcParameter == null ? renderValue( expression ) : null;
 		// Have to invert the operator for COSINE distance, because Milvus uses COSINE similarity which is the opposite
 		// of COSINE distance i.e. similarity 0 in the range [0..2] has a score of 1,
 		// whereas distance 1 in the range [-1..1] has a score of 1.
 		final ComparisonOperator op = distanceFunctionKind == DistanceFunctionKind.COSINE ? operator.invert() : operator;
-		final MilvusTypedValue radius =
-				distanceFunctionKind.determineRadius( expressionTypedValue, op, getParameterBinders() );
-		final MilvusTypedValue rangeFilter =
-				distanceFunctionKind.determineRangeFilter( expressionTypedValue, op, getParameterBinders() );
+		final MilvusTypedValue radius = determineDistanceFilterValue(
+				distanceFunctionKind,
+				distanceFunctionKind.determineRadiusOffset( op ),
+				jdbcParameter,
+				literalValue
+		);
+		final MilvusTypedValue rangeFilter = determineDistanceFilterValue(
+				distanceFunctionKind,
+				distanceFunctionKind.determineRangeFilterOffset( op ),
+				jdbcParameter,
+				literalValue
+		);
 		if ( radius != null ) {
 			searchParams.put( "radius", radius );
 		}
@@ -1201,7 +1268,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			};
 		}
 
-		private Function<Double, Float> distanceFilterValueTransformer(FloatOffset offset) {
+		Function<Double, Float> distanceFilterValueTransformer(FloatOffset offset) {
 			// For some metrics, the radius or range_filter values must be transformed to match the Milvus value range,
 			// since they are passed in with the distance value range of the respective metric.
 			return switch ( this ) {
@@ -1217,7 +1284,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			};
 		}
 
-		private JdbcParameterBinder wrapDistanceFilterParameterBinder(JdbcParameterBinder jdbcParameterBinder, Function<Double, Float> valueTransformer) {
+		JdbcParameterBinder wrapDistanceFilterParameterBinder(JdbcParameterBinder jdbcParameterBinder, Function<Double, Float> valueTransformer) {
 			if ( valueTransformer != null ) {
 				if ( jdbcParameterBinder instanceof SqlTypedMappingJdbcParameter parameter ) {
 					return new TransformingSqlTypedMappingJdbcParameter( parameter, valueTransformer );
@@ -1231,7 +1298,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			}
 		}
 
-		public MilvusTypedValue determineRadius(MilvusTypedValue expressionTypedValue, ComparisonOperator operator, List<JdbcParameterBinder> parameterBinders) {
+		public FloatOffset determineRadiusOffset(ComparisonOperator operator) {
 			// See https://milvus.io/docs/range-search.md
 			final FloatOffset offset = switch ( operator ) {
 				case NOT_EQUAL, DISTINCT_FROM -> throw new UnsupportedOperationException("Milvus does not support unequal operator for distance");
@@ -1256,29 +1323,10 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					default -> FloatOffset.PREVIOUS;
 				};
 			};
-			if ( offset != null ) {
-				final Function<Double, Float> distanceFilterValueTransformer = distanceFilterValueTransformer( offset );
-				if ( expressionTypedValue instanceof MilvusParameterValue parameterValue ) {
-					JdbcParameterBinder jdbcParameterBinder = parameterBinders.get( parameterValue.index() );
-					parameterBinders.set(
-							parameterValue.index(),
-							wrapDistanceFilterParameterBinder( jdbcParameterBinder, distanceFilterValueTransformer )
-					);
-					return expressionTypedValue;
-				}
-				else {
-					final MilvusNumberValue numberValue = (MilvusNumberValue) expressionTypedValue;
-					return new MilvusNumberValue(
-							distanceFilterValueTransformer.apply( numberValue.value().doubleValue() )
-					);
-				}
-			}
-			else {
-				return null;
-			}
+			return offset;
 		}
 
-		public MilvusTypedValue determineRangeFilter(MilvusTypedValue expressionTypedValue, ComparisonOperator operator, List<JdbcParameterBinder> parameterBinders) {
+		public FloatOffset determineRangeFilterOffset(ComparisonOperator operator) {
 			// See https://milvus.io/docs/range-search.md
 			final FloatOffset offset = switch ( operator ) {
 				case NOT_EQUAL, DISTINCT_FROM -> throw new UnsupportedOperationException("Milvus does not support unequal operator for distance");
@@ -1300,31 +1348,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					default -> null;
 				};
 			};
-			if ( offset != null ) {
-				final Function<Double, Float> distanceFilterValueTransformer = distanceFilterValueTransformer( offset );
-				if ( expressionTypedValue instanceof MilvusParameterValue parameterValue ) {
-					final JdbcParameterBinder jdbcParameterBinder = parameterBinders.get( parameterValue.index() );
-					final JdbcParameterBinder wrappedBinder =
-							wrapDistanceFilterParameterBinder( jdbcParameterBinder, distanceFilterValueTransformer );
-					if ( jdbcParameterBinder instanceof TransformingJdbcParameter
-							|| jdbcParameterBinder instanceof TransformingSqlTypedMappingJdbcParameter ) {
-						parameterBinders.add( parameterValue.index(), wrappedBinder );
-					}
-					else {
-						parameterBinders.set( parameterValue.index(), wrappedBinder );
-					}
-					return expressionTypedValue;
-				}
-				else {
-					final MilvusNumberValue numberValue = (MilvusNumberValue) expressionTypedValue;
-					return new MilvusNumberValue(
-							distanceFilterValueTransformer.apply( numberValue.value().doubleValue() )
-					);
-				}
-			}
-			else {
-				return null;
-			}
+			return offset;
 		}
 
 		enum FloatOffset {

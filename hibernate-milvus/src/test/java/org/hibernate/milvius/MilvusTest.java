@@ -41,6 +41,15 @@ import static org.hibernate.nosql.testing.VectorTestHelper.cosineDistance;
 import static org.hibernate.nosql.testing.VectorTestHelper.euclideanDistance;
 import static org.hibernate.nosql.testing.VectorTestHelper.euclideanSquaredDistance;
 import static org.hibernate.nosql.testing.VectorTestHelper.innerProduct;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
+import org.hibernate.query.criteria.JpaConflictClause;
+import org.hibernate.query.criteria.JpaConflictUpdateAction;
+import org.hibernate.query.criteria.JpaCriteriaInsertValues;
+import org.hibernate.query.criteria.JpaRoot;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Path;
+import java.util.ArrayList;
+
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -101,6 +110,75 @@ public class MilvusTest {
 							.getResultList();
 			assertEquals( 1, results.size() );
 			assertEquals( 1L, results.get( 0 ).getId() );
+		} );
+	}
+
+	@Test
+	public void testInsertOnConflictDoUpdate(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final HibernateCriteriaBuilder cb = em.getCriteriaBuilder();
+			final JpaCriteriaInsertValues<VectorEntity> insert = cb.createCriteriaInsertValues( VectorEntity.class );
+			final JpaRoot<VectorEntity> target = insert.getTarget();
+			final JpaConflictClause<VectorEntity> onConflict = insert.onConflict().conflictOnConstraintAttributes( "id" );
+			final JpaRoot<VectorEntity> excluded = onConflict.getExcludedRoot();
+			final JpaConflictUpdateAction<VectorEntity> update = onConflict.onConflictDoUpdate();
+			final List<String> attributes = List.of(
+					"id", "theByte", "theShort", "theInt", "theLong", "theString",
+					"theIpVector", "theCosineVector", "theL2Vector"
+			);
+			final List<Path<?>> paths = new ArrayList<>();
+			final List<Expression<?>> values = new ArrayList<>();
+			for ( String attribute : attributes ) {
+				paths.add( target.get( attribute ) );
+				values.add( cb.parameter( target.get( attribute ).getJavaType(), attribute ) );
+				if ( !attribute.equals( "id" ) ) {
+					update.set( attribute, excluded.get( attribute ) );
+				}
+			}
+			insert.setInsertionTargetPaths( paths );
+			insert.values( cb.values( values ) );
+			final var query = em.createMutationQuery( insert );
+			query.setParameter( "id", 1L );
+			query.setParameter( "theByte", (byte) 1 );
+			query.setParameter( "theShort", (short) 1 );
+			query.setParameter( "theInt", 1 );
+			query.setParameter( "theLong", 1L );
+			query.setParameter( "theString", "updated" );
+			query.setParameter( "theIpVector", V2 );
+			query.setParameter( "theCosineVector", V2 );
+			query.setParameter( "theL2Vector", V2 );
+			query.executeUpdate();
+		} );
+		scope.inTransaction( em -> {
+			final VectorEntity entity = em.find( VectorEntity.class, 1L );
+			assertEquals( "updated", entity.theString );
+			assertArrayEquals( V2, entity.getTheVector(), 0 );
+			assertEquals( 2, em.createSelectionQuery( "from VectorEntity", VectorEntity.class ).list().size() );
+		} );
+	}
+
+	@Test
+	public void testDistanceFilterWithParameter(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final float[] vector = new float[]{ 1, 1, 1 };
+			// V2 is closer to the vector than V1
+			final double maxDistance = ( cosineDistance( V1, vector ) + cosineDistance( V2, vector ) ) / 2;
+			final List<VectorEntity> closer = em.createSelectionQuery(
+							"from VectorEntity e where cosine_distance(e.theCosineVector, :vec) <= :max order by cosine_distance(e.theCosineVector, :vec)",
+							VectorEntity.class )
+					.setParameter( "vec", vector )
+					.setParameter( "max", maxDistance )
+					.getResultList();
+			assertEquals( 1, closer.size() );
+			assertEquals( 2L, closer.get( 0 ).getId() );
+			final List<VectorEntity> further = em.createSelectionQuery(
+							"from VectorEntity e where cosine_distance(e.theCosineVector, :vec) >= :max order by cosine_distance(e.theCosineVector, :vec)",
+							VectorEntity.class )
+					.setParameter( "vec", vector )
+					.setParameter( "max", maxDistance )
+					.getResultList();
+			assertEquals( 1, further.size() );
+			assertEquals( 1L, further.get( 0 ).getId() );
 		} );
 	}
 
