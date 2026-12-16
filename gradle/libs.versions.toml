@@ -9,7 +9,7 @@ gson = "2.15.0"
 # Jakarta Libs
 annotation = "3.0.0"
 inject = "2.0.1"
-jaxbRuntime = "4.0.9"
+jaxbRuntime = "4.0.10"
 basicjaxb = "3.0.0"
 jakarta-json-bind = "2.0.0"
 jakarta-json-api = "2.0.2"
