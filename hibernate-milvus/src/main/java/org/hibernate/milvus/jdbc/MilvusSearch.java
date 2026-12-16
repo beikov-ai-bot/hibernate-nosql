@@ -41,6 +41,13 @@ public final class MilvusSearch extends AbstractMilvusQuery implements MilvusSta
 				}
 			}
 		}
+		if ( searchParams != null ) {
+			for ( MilvusTypedValue value : searchParams.values() ) {
+				if ( value instanceof MilvusParameterValue ) {
+					count++;
+				}
+			}
+		}
 		return count;
 	}
 
