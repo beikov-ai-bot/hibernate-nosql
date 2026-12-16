@@ -1,5 +1,13 @@
 # Hibernate NoSQL Changelog
 
+## 1.1.0.Alpha2 (2026-12-16)
+
+[Full changelog](https://hibernate.atlassian.net/projects/HNSQL/versions/40589)
+
+
+### Bug
+* [HNSQL-12](https://hibernate.atlassian.net/browse/HNSQL-12) - Milvus insert on conflict broken
+
 ## 1.1.0.Alpha1 (2026-12-14)
 
 [Full changelog](https://hibernate.atlassian.net/projects/HNSQL/versions/40588)
