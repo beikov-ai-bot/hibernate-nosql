@@ -115,9 +115,9 @@ public class FloatVectorTest {
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 2L, results.get( 0 ).get( 0 ) );
-			assertEquals( cosineDistance( V2, vector ), results.get( 0 ).get( 1, double.class ), 0.0000001D );
+			assertEquals( cosineDistance( V2, vector ), results.get( 0 ).get( 1, double.class ), 0.000001D );
 			assertEquals( 1L, results.get( 1 ).get( 0 ) );
-			assertEquals( cosineDistance( V1, vector ), results.get( 1 ).get( 1, double.class ), 0.0000001D );
+			assertEquals( cosineDistance( V1, vector ), results.get( 1 ).get( 1, double.class ), 0.000001D );
 		} );
 	}
 

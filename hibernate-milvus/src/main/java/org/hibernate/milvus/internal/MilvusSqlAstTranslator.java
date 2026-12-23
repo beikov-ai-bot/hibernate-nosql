@@ -25,9 +25,11 @@ import org.hibernate.metamodel.mapping.SelectableMapping;
 import org.hibernate.metamodel.mapping.ValuedModelPart;
 import org.hibernate.milvus.MilvusDialect;
 import org.hibernate.milvus.jdbc.AbstractMilvusCollectionStatement;
+import org.hibernate.milvus.jdbc.AbstractMilvusFilterableStatement;
 import org.hibernate.milvus.jdbc.AbstractMilvusQuery;
 import org.hibernate.milvus.jdbc.MilvusBooleanValue;
 import org.hibernate.milvus.jdbc.MilvusDelete;
+import org.hibernate.milvus.jdbc.MilvusFilterFragment;
 import org.hibernate.milvus.jdbc.MilvusFloatVectorValue;
 import org.hibernate.milvus.jdbc.MilvusHelper;
 import org.hibernate.milvus.jdbc.MilvusHybridAnnSearch;
@@ -44,6 +46,9 @@ import org.hibernate.milvus.jdbc.MilvusStatementDefinition;
 import org.hibernate.milvus.jdbc.MilvusStringValue;
 import org.hibernate.milvus.jdbc.MilvusTypedValue;
 import org.hibernate.milvus.jdbc.MilvusUpsert;
+import org.hibernate.sql.ast.spi.query.predicate.Junction;
+import org.hibernate.sql.ast.spi.query.predicate.GroupedPredicate;
+import org.hibernate.sql.ast.spi.query.predicate.NegatedPredicate;
 import org.hibernate.sql.ast.spi.query.predicate.SqlFragmentPredicate;
 import org.hibernate.query.IllegalQueryOperationException;
 import org.hibernate.query.SortDirection;
@@ -131,7 +136,9 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	public static final String DEFAULT_EMBEDDING_FIELD = "embedding";
 
 	private static final Set<String> SUPPORTED_AGGREGATE_FUNCTIONS = Set.of( "count", "sum", "avg", "min", "max" );
-	private static final String TRUE_CONSTANT = "1=1";
+	// Constant predicates in a form that Milvus can parse
+	private static final String ALWAYS_TRUE = "1==1";
+	private static final String ALWAYS_FALSE = "1==0";
 
 	private MilvusStatementDefinition milvusStatement;
 
@@ -337,6 +344,8 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					throw new UnsupportedOperationException(
 							"Milvus only supports ordering by vector distance in the natural order. For " + sortDistanceFunctionKind + " " + sortDistanceFunctionKind.getDefaultOrder() + " is expected but got " + sortSpecification.getSortOrder() );
 				}
+				// The order requires a vector search, even if the distance is not selected
+				addVectorSearch( sortDistanceFunctionKind, sortFunction );
 			}
 			else {
 				// todo (milvus): version 3.0 supports order_by for query and order_by_fields for search methods
@@ -428,30 +437,140 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			upsert.getData().get( 0 ).put( getPrimaryKey().getSelectionExpression(), renderValue( idsValues.get( 0 ) ) );
 		}
 		else {
-			super.renderWhereClause( restrictions, additionalRestrictions );
+			appendSql( " where " );
+			final List<Runnable> operands = new ArrayList<>( 2 );
+			final boolean group = restrictions != null && additionalRestrictions != null;
+			for ( Predicate predicate : new Predicate[] { restrictions, additionalRestrictions } ) {
+				if ( predicate != null ) {
+					operands.add( () -> {
+						if ( group ) {
+							appendSql( OPEN_PARENTHESIS );
+						}
+						predicate.accept( this );
+						if ( group ) {
+							appendSql( CLOSE_PARENTHESIS );
+						}
+					} );
+				}
+			}
+			renderJunction( true, operands );
 		}
 	}
 
 	private String determineFilter() {
-		// Remove the constants
-		replaceAll( getSqlBuffer(), " and " + TRUE_CONSTANT, "" );
-		replaceAll( getSqlBuffer(), TRUE_CONSTANT + " and " , "" );
-		replaceAll( getSqlBuffer(), " and (" + TRUE_CONSTANT + ")", "" );
-		replaceAll( getSqlBuffer(), "(" + TRUE_CONSTANT + ") and " , "" );
-		replaceAll( getSqlBuffer(), " or " + TRUE_CONSTANT, "" );
-		replaceAll( getSqlBuffer(), TRUE_CONSTANT + " or " , "" );
-		replaceAll( getSqlBuffer(), " or (" + TRUE_CONSTANT + ")", "" );
-		replaceAll( getSqlBuffer(), "(" + TRUE_CONSTANT + ") or " , "" );
 		final String filter = getSqlBuffer().toString();
-		return TRUE_CONSTANT.equals( filter ) ? "" : filter;
+		// Constants are folded while rendering, so a filter that is always true is nothing but the constant
+		return ALWAYS_TRUE.equals( filter ) ? "" : filter;
 	}
 
-	private static void replaceAll(StringBuilder sb, String search, String replacement) {
-		int start = 0;
-		int position;
-		while ( (position = sb.indexOf( search, start ) ) != -1 ) {
-			sb.replace( position, position + search.length(), replacement );
-			start = position + replacement.length() + 1;
+	/**
+	 * The number of disjunctions around the predicate that is currently rendered.
+	 */
+	private int disjunctionDepth;
+
+	/**
+	 * Returns the constant predicate that the text represents, or {@code null} if it is something else.
+	 */
+	private static String constantPredicate(String text) {
+		while ( text.length() > 2 && text.charAt( 0 ) == '(' && text.charAt( text.length() - 1 ) == ')' ) {
+			text = text.substring( 1, text.length() - 1 );
+		}
+		return ALWAYS_TRUE.equals( text ) ? ALWAYS_TRUE : ALWAYS_FALSE.equals( text ) ? ALWAYS_FALSE : null;
+	}
+
+	/**
+	 * Renders the operands of a conjunction or disjunction and folds constant predicates.
+	 * An operand that doesn't affect the result is omitted, and the whole junction is replaced by the constant
+	 * that determines its result, unless that would remove a parameter from the filter.
+	 */
+	private void renderJunction(boolean conjunction, List<Runnable> operands) {
+		final StringBuilder buffer = getSqlBuffer();
+		final int start = buffer.length();
+		final String separator = conjunction ? " and " : " or ";
+		final String neutralConstant = conjunction ? ALWAYS_TRUE : ALWAYS_FALSE;
+		final String absorbingConstant = conjunction ? ALWAYS_FALSE : ALWAYS_TRUE;
+		final boolean disjunction = !conjunction && operands.size() > 1;
+		boolean empty = true;
+		boolean absorbed = false;
+		if ( disjunction ) {
+			disjunctionDepth++;
+		}
+		try {
+			for ( Runnable operand : operands ) {
+				final int operandStart = buffer.length();
+				if ( !empty ) {
+					appendSql( separator );
+				}
+				final int textStart = buffer.length();
+				operand.run();
+				final String constant = constantPredicate( buffer.substring( textStart ) );
+				if ( neutralConstant.equals( constant ) ) {
+					buffer.setLength( operandStart );
+					continue;
+				}
+				absorbed = absorbed || absorbingConstant.equals( constant );
+				empty = false;
+			}
+		}
+		finally {
+			if ( disjunction ) {
+				disjunctionDepth--;
+			}
+		}
+		if ( empty ) {
+			appendSql( neutralConstant );
+		}
+		else if ( absorbed && buffer.indexOf( "{", start ) == -1 ) {
+			// Parameters are referred to through placeholders, which have to stay in the filter
+			buffer.setLength( start );
+			appendSql( absorbingConstant );
+		}
+	}
+
+	@Override
+	protected void renderJunction(Junction junction) {
+		if ( junction.isEmpty() ) {
+			return;
+		}
+		final Junction.Nature nature = junction.getNature();
+		final List<Runnable> operands = new ArrayList<>( junction.getPredicates().size() );
+		for ( Predicate predicate : junction.getPredicates() ) {
+			// The and operator binds stronger, so only a disjunction within a conjunction needs parenthesis
+			if ( predicate instanceof Junction operandJunction && nature == Junction.Nature.CONJUNCTION
+					&& operandJunction.getNature() == Junction.Nature.DISJUNCTION ) {
+				operands.add( () -> {
+					appendSql( OPEN_PARENTHESIS );
+					predicate.accept( this );
+					appendSql( CLOSE_PARENTHESIS );
+				} );
+			}
+			else {
+				operands.add( () -> predicate.accept( this ) );
+			}
+		}
+		renderJunction( nature == Junction.Nature.CONJUNCTION, operands );
+	}
+
+	@Override
+	protected void renderGroupedPredicate(GroupedPredicate groupedPredicate) {
+		final StringBuilder buffer = getSqlBuffer();
+		final int start = buffer.length();
+		super.renderGroupedPredicate( groupedPredicate );
+		final String constant = constantPredicate( buffer.substring( start ) );
+		if ( constant != null ) {
+			buffer.setLength( start );
+			appendSql( constant );
+		}
+	}
+
+	/**
+	 * A restriction that is not part of the filter, like a restriction on a vector distance, applies to all results,
+	 * so it must be a top level conjunct.
+	 */
+	private void checkTopLevelConjunct(String restriction) {
+		if ( disjunctionDepth > 0 || negationDepth > 0 ) {
+			throw new UnsupportedOperationException(
+					"Milvus only supports " + restriction + " as top level conjunct of a where clause" );
 		}
 	}
 
@@ -462,26 +581,155 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			&& (distanceFunctionKind = getDistanceFunctionKind( functionExpression )) != null ) {
 			addVectorSearch( distanceFunctionKind, functionExpression );
 			addVectorSearchPredicate( rhs, operator, distanceFunctionKind );
-			appendSql( TRUE_CONSTANT );
+			appendSql( ALWAYS_TRUE );
 		}
 		else if ( rhs instanceof FunctionExpression functionExpression
 			&& (distanceFunctionKind = getDistanceFunctionKind( functionExpression )) != null ) {
 			addVectorSearch( distanceFunctionKind, functionExpression );
 			addVectorSearchPredicate( lhs, operator.invert(), distanceFunctionKind );
-			appendSql( TRUE_CONSTANT );
+			appendSql( ALWAYS_TRUE );
 		}
 		else {
-			lhs.accept( this );
-			if ( operator == ComparisonOperator.NOT_EQUAL ) {
-				appendSql( "!=" );
+			renderNullAwareComparison( lhs, operator, rhs );
+		}
+	}
+
+	/**
+	 * The number of negations around the predicate that is currently rendered.
+	 */
+	private int negationDepth;
+
+	@Override
+	protected void renderNegatedPredicate(NegatedPredicate negatedPredicate) {
+		final StringBuilder buffer = getSqlBuffer();
+		final int start = buffer.length();
+		negationDepth++;
+		try {
+			super.renderNegatedPredicate( negatedPredicate );
+		}
+		finally {
+			negationDepth--;
+		}
+		// The negation of a constant predicate is a constant predicate
+		final String text = buffer.substring( start );
+		final String constant = text.startsWith( "not(" ) ? constantPredicate( text.substring( "not".length() ) ) : null;
+		if ( constant != null ) {
+			buffer.setLength( start );
+			appendSql( ALWAYS_TRUE.equals( constant ) ? ALWAYS_FALSE : ALWAYS_TRUE );
+		}
+	}
+
+	/**
+	 * Milvus can't compare with null, so a predicate that is known to evaluate to unknown is rendered as constant.
+	 * Since a filter only matches when it is true, and a negation of unknown is unknown as well,
+	 * the constant has to be false at the top level, which requires a true constant within a negation.
+	 */
+	private String unknownConstant() {
+		return negationDepth % 2 == 0 ? ALWAYS_FALSE : ALWAYS_TRUE;
+	}
+
+	private static boolean isNullLiteral(Expression expression) {
+		return expression instanceof Literal literal && literal.getLiteralValue() == null;
+	}
+
+	private String renderToString(Expression expression) {
+		final int start = getSqlBuffer().length();
+		expression.accept( this );
+		final String text = getSqlBuffer().substring( start );
+		getSqlBuffer().setLength( start );
+		return text;
+	}
+
+	/**
+	 * The position of the parameter if the text is nothing but a filter template parameter, or -1.
+	 */
+	private static int parameterPosition(String text) {
+		if ( text.length() > 3 && text.startsWith( "{p" ) && text.charAt( text.length() - 1 ) == '}' ) {
+			for ( int i = 2; i < text.length() - 1; i++ ) {
+				if ( !Character.isDigit( text.charAt( i ) ) ) {
+					return -1;
+				}
 			}
-			else if ( operator == ComparisonOperator.EQUAL ) {
-				appendSql( "==" );
+			return Integer.parseInt( text.substring( 2, text.length() - 1 ) );
+		}
+		return -1;
+	}
+
+	private void appendFilterFragment(
+			int parameterPosition,
+			MilvusFilterFragment.NullCondition nullCondition,
+			String whenNull,
+			String whenNotNull) {
+		if ( !( milvusStatement instanceof AbstractMilvusFilterableStatement statement ) ) {
+			// There is no filter that could depend on the value
+			appendSql( whenNotNull );
+			return;
+		}
+		List<MilvusFilterFragment> fragments = statement.getFilterFragments();
+		if ( fragments == null ) {
+			statement.setFilterFragments( fragments = new ArrayList<>() );
+		}
+		appendSql( MilvusFilterFragment.token( fragments.size() ) );
+		fragments.add( new MilvusFilterFragment( parameterPosition, nullCondition, whenNull, whenNotNull ) );
+	}
+
+	private void renderNullAwareComparison(Expression lhs, ComparisonOperator operator, Expression rhs) {
+		final boolean nullSafe = operator == ComparisonOperator.DISTINCT_FROM
+				|| operator == ComparisonOperator.NOT_DISTINCT_FROM;
+		if ( isNullLiteral( lhs ) || isNullLiteral( rhs ) ) {
+			if ( !nullSafe ) {
+				appendSql( unknownConstant() );
+			}
+			else if ( isNullLiteral( lhs ) && isNullLiteral( rhs ) ) {
+				appendSql( operator == ComparisonOperator.NOT_DISTINCT_FROM ? ALWAYS_TRUE : ALWAYS_FALSE );
 			}
 			else {
-				appendSql( operator.sqlText() );
+				( isNullLiteral( lhs ) ? rhs : lhs ).accept( this );
+				appendSql( operator == ComparisonOperator.NOT_DISTINCT_FROM ? " is null" : " is not null" );
 			}
-			rhs.accept( this );
+			return;
+		}
+		String lhsText = renderToString( lhs );
+		String rhsText = renderToString( rhs );
+		if ( parameterPosition( lhsText ) != -1 && parameterPosition( rhsText ) == -1 ) {
+			// Normalize the comparison to have the parameter on the right hand side
+			final String text = lhsText;
+			lhsText = rhsText;
+			rhsText = text;
+			operator = operator.invert();
+		}
+		final int parameterPosition = parameterPosition( rhsText );
+		final boolean rhsNeverNull = parameterPosition != -1 || rhs instanceof Literal;
+		final String comparison = switch ( operator ) {
+			case EQUAL -> lhsText + "==" + rhsText;
+			case NOT_EQUAL -> lhsText + "!=" + rhsText;
+			// The null-safe comparisons must never evaluate to unknown
+			case NOT_DISTINCT_FROM -> rhsNeverNull
+					? "(" + lhsText + " is not null and " + lhsText + "==" + rhsText + ")"
+					: "((" + lhsText + " is null and " + rhsText + " is null) or ("
+							+ lhsText + " is not null and " + rhsText + " is not null and " + lhsText + "==" + rhsText + "))";
+			case DISTINCT_FROM -> rhsNeverNull
+					? "(" + lhsText + " is null or " + lhsText + "!=" + rhsText + ")"
+					: "((" + lhsText + " is null and " + rhsText + " is not null) or ("
+							+ lhsText + " is not null and " + rhsText + " is null) or ("
+							+ lhsText + " is not null and " + rhsText + " is not null and " + lhsText + "!=" + rhsText + "))";
+			default -> lhsText + operator.sqlText() + rhsText;
+		};
+		if ( parameterPosition == -1 ) {
+			appendSql( comparison );
+		}
+		else {
+			// The value of the parameter might be null
+			appendFilterFragment(
+					parameterPosition,
+					MilvusFilterFragment.NullCondition.NULL,
+					switch ( operator ) {
+						case NOT_DISTINCT_FROM -> lhsText + " is null";
+						case DISTINCT_FROM -> lhsText + " is not null";
+						default -> unknownConstant();
+					},
+					comparison
+			);
 		}
 	}
 
@@ -497,10 +745,10 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		else {
 			// Before Milvus 3.0 vectors couldn't be null, so we can render a constant predicate instead
 			if ( nullnessPredicate.isNegated() ) {
-				appendSql( TRUE_CONSTANT );
+				appendSql( ALWAYS_TRUE );
 			}
 			else {
-				appendSql( "1=0" );
+				appendSql( ALWAYS_FALSE );
 			}
 		}
 	}
@@ -635,9 +883,20 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 
 	@Override
 	protected void renderInListPredicate(InListPredicate inListPredicate) {
-		final List<Expression> listExpressions = inListPredicate.getListExpressions();
-		if ( listExpressions.isEmpty() ) {
-			appendSql( "1=" + ( inListPredicate.isNegated() ? "1" : "0" ) );
+		final List<Expression> allListExpressions = inListPredicate.getListExpressions();
+		if ( allListExpressions.isEmpty() ) {
+			appendSql( inListPredicate.isNegated() ? ALWAYS_TRUE : ALWAYS_FALSE );
+			return;
+		}
+		// A null element can never match, and makes a negated predicate unknown
+		final List<Expression> listExpressions = new ArrayList<>( allListExpressions.size() );
+		for ( Expression listExpression : allListExpressions ) {
+			if ( !isNullLiteral( listExpression ) ) {
+				listExpressions.add( listExpression );
+			}
+		}
+		if ( listExpressions.isEmpty() || inListPredicate.isNegated() && listExpressions.size() != allListExpressions.size() ) {
+			appendSql( unknownConstant() );
 			return;
 		}
 
@@ -684,6 +943,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			appendSql( OPEN_PARENTHESIS );
 		}
 
+		final int predicateStart = getSqlBuffer().length();
 		inListPredicate.getTestExpression().accept( this );
 		if ( inListPredicate.isNegated() ) {
 			appendSql( " not" );
@@ -722,6 +982,17 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					}
 			);
 			renderParameterAsParameter( parameterPosition, arrayParameter );
+			// The values might be null, which the driver removes from the array
+			final String predicate = getSqlBuffer().substring( predicateStart );
+			getSqlBuffer().setLength( predicateStart );
+			appendFilterFragment(
+					parameterPosition,
+					inListPredicate.isNegated()
+							? MilvusFilterFragment.NullCondition.ANY_NULL_ELEMENT
+							: MilvusFilterFragment.NullCondition.NO_NON_NULL_ELEMENT,
+					unknownConstant(),
+					predicate
+			);
 		}
 		else {
 			appendSql( '[' );
@@ -812,16 +1083,146 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		if (!likePredicate.isCaseSensitive()) {
 			throw new UnsupportedOperationException( "Case-insensitive LIKE is not supported by Milvus" );
 		}
-		likePredicate.getMatchExpression().accept( this );
-		if ( likePredicate.isNegated() ) {
-			appendSql( " not" );
+		final Expression pattern = likePredicate.getPattern();
+		final Expression escapeCharacter = likePredicate.getEscapeCharacter();
+		if ( isNullLiteral( pattern ) || escapeCharacter != null && isNullLiteral( escapeCharacter ) ) {
+			appendSql( unknownConstant() );
+			return;
 		}
+		final int predicateStart = getSqlBuffer().length();
+		// Milvus has no "not like" operator, so the whole predicate is negated
+		if ( likePredicate.isNegated() ) {
+			appendSql( "not (" );
+		}
+		likePredicate.getMatchExpression().accept( this );
 		appendSql( " like " );
-		renderBackslashEscapedLikePattern(
-				likePredicate.getPattern(),
-				likePredicate.getEscapeCharacter(),
-				false
-		);
+		final JdbcParameter patternParameter = unwrapJdbcParameter( pattern );
+		final JdbcParameter escapeParameter = escapeCharacter == null ? null : unwrapJdbcParameter( escapeCharacter );
+		int patternParameterPosition = -1;
+		if ( patternParameter != null || escapeParameter != null ) {
+			if ( patternParameter == null && !( pattern instanceof Literal )
+					|| escapeCharacter != null && escapeParameter == null && !( escapeCharacter instanceof Literal ) ) {
+				throw new UnsupportedOperationException(
+						"Milvus only supports literals and parameters as pattern and escape character for LIKE" );
+			}
+			final Object patternLiteral = patternParameter == null ? ( (Literal) pattern ).getLiteralValue() : null;
+			final Object escapeLiteral = escapeCharacter == null || escapeParameter != null
+					? null
+					: ( (Literal) escapeCharacter ).getLiteralValue();
+			final boolean hasEscape = escapeCharacter != null;
+			// Milvus always uses the backslash as escape character, so translate the pattern when the values are bound
+			final JdbcMapping patternMapping = pattern.getExpressionType().getSingleJdbcMapping();
+			final JdbcParameter translatedParameter = new JdbcParameterImpl( patternMapping );
+			patternParameterPosition = addParameterBinder(
+					translatedParameter,
+					(statement, startPosition, jdbcParameterBindings, executionContext) -> {
+						final Object patternValue = patternParameter == null
+								? patternLiteral
+								: bindValue( jdbcParameterBindings, patternParameter );
+						final Object escapeValue = escapeParameter == null
+								? escapeLiteral
+								: bindValue( jdbcParameterBindings, escapeParameter );
+						//noinspection unchecked
+						( (JdbcMapping) patternMapping ).getJdbcValueBinder().bind(
+								statement,
+								// A null pattern or escape character makes the predicate unknown
+								patternValue == null || hasEscape && escapeValue == null
+										? null
+										: translateLikePattern(
+												patternValue.toString(),
+												hasEscape ? escapeValue.toString() : null
+										),
+								startPosition,
+								executionContext.getSession()
+						);
+					}
+			);
+			renderParameterAsParameter( patternParameterPosition, translatedParameter );
+		}
+		else if ( escapeCharacter == null ) {
+			renderBackslashEscapedLikePattern( pattern, null, false );
+		}
+		else if ( pattern instanceof Literal patternLiteral && patternLiteral.getLiteralValue() != null
+				&& escapeCharacter instanceof Literal escapeLiteral && escapeLiteral.getLiteralValue() != null ) {
+			// Milvus always uses the backslash as escape character, so translate the pattern
+			appendBackslashEscapedLikePattern(
+					patternLiteral.getLiteralValue().toString(),
+					escapeLiteral.getLiteralValue().toString()
+			);
+		}
+		else {
+			throw new UnsupportedOperationException(
+					"Milvus only supports literals and parameters as pattern and escape character for LIKE" );
+		}
+		if ( likePredicate.isNegated() ) {
+			appendSql( CLOSE_PARENTHESIS );
+		}
+		if ( patternParameterPosition != -1 ) {
+			// A null pattern or escape character makes the predicate unknown
+			final String predicate = getSqlBuffer().substring( predicateStart );
+			getSqlBuffer().setLength( predicateStart );
+			appendFilterFragment(
+					patternParameterPosition,
+					MilvusFilterFragment.NullCondition.NULL,
+					unknownConstant(),
+					predicate
+			);
+		}
+	}
+
+	private static Object bindValue(JdbcParameterBindings jdbcParameterBindings, JdbcParameter parameter) {
+		final JdbcParameterBinding binding = jdbcParameterBindings.getBinding( parameter );
+		if ( binding == null ) {
+			throw new ExecutionException( "JDBC parameter value not bound - " + parameter );
+		}
+		return binding.getBindValue();
+	}
+
+	/**
+	 * Translates a LIKE pattern to the pattern syntax of Milvus, in which the backslash is the escape character.
+	 */
+	private static String translateLikePattern(String pattern, String escape) {
+		if ( escape != null && escape.length() != 1 ) {
+			throw new UnsupportedOperationException( "The escape character for LIKE must be a single character" );
+		}
+		// Without an escape character, there is nothing to escape but the backslash itself
+		final char escapeCharacter = escape == null ? '\\' : escape.charAt( 0 );
+		final StringBuilder translated = new StringBuilder( pattern.length() + 8 );
+		for ( int i = 0; i < pattern.length(); i++ ) {
+			final char c = pattern.charAt( i );
+			if ( escape != null && c == escapeCharacter && escapeCharacter != '\\' ) {
+				if ( ++i == pattern.length() ) {
+					throw new IllegalArgumentException( "The LIKE pattern must not end with the escape character" );
+				}
+				final char escaped = pattern.charAt( i );
+				if ( escaped == '%' || escaped == '_' || escaped == '\\' ) {
+					translated.append( '\\' );
+				}
+				translated.append( escaped );
+			}
+			else if ( c == '\\' && ( escape == null || escapeCharacter != '\\' ) ) {
+				// A backslash is an ordinary character of the pattern
+				translated.append( "\\\\" );
+			}
+			else {
+				translated.append( c );
+			}
+		}
+		return translated.toString();
+	}
+
+	private void appendBackslashEscapedLikePattern(String pattern, String escape) {
+		final String translated = translateLikePattern( pattern, escape );
+		// The pattern is a string literal in which the backslash is the escape character as well
+		appendSql( '\'' );
+		for ( int i = 0; i < translated.length(); i++ ) {
+			final char c = translated.charAt( i );
+			if ( c == '\'' || c == '\\' ) {
+				appendSql( '\\' );
+			}
+			appendSql( c );
+		}
+		appendSql( '\'' );
 	}
 
 	@Override
@@ -850,7 +1251,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 					ComparisonOperator.LESS_THAN_OR_EQUAL,
 					distanceFunctionKind
 			);
-			appendSql( TRUE_CONSTANT );
+			appendSql( ALWAYS_TRUE );
 			return;
 		}
 
@@ -1112,6 +1513,8 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		}
 	}
 
+	private FunctionExpression appliedVectorSearchFunction;
+
 	private void addVectorSearch(DistanceFunctionKind distanceFunctionKind, FunctionExpression functionExpression) {
 		ColumnReference vectorColumn;
 		if ( !(functionExpression.getArguments().get( 0 ) instanceof BasicValuedPathInterpretation<?> basicPath)
@@ -1119,6 +1522,11 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			throw new UnsupportedOperationException( "Vector search only works on column in Milvus" );
 		}
 		final Expression vectorParameter = (Expression) functionExpression.getArguments().get( 1 );
+		if ( functionExpression == appliedVectorSearchFunction ) {
+			// Already applied this vector search e.g. for the order by clause, which refers to a select item
+			return;
+		}
+		appliedVectorSearchFunction = functionExpression;
 		final MilvusTypedValue vectorTypedValue = renderValue( vectorParameter );
 		final MilvusSearchRequest milvusSearch;
 		if ( milvusStatement instanceof MilvusSearch search ) {
@@ -1181,6 +1589,7 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	}
 
 	private void addVectorSearchPredicate(Expression expression, ComparisonOperator operator, DistanceFunctionKind distanceFunctionKind) {
+		checkTopLevelConjunct( "a restriction on a vector distance" );
 		final MilvusSearchRequest searchRequest;
 		if ( milvusStatement instanceof MilvusHybridSearch hybridSearch ) {
 			searchRequest = hybridSearch.getSearches().get( hybridSearch.getSearches().size() - 1 );
@@ -1635,7 +2044,11 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 
 	@Override
 	protected void renderBooleanExpressionPredicate(BooleanExpressionPredicate booleanExpressionPredicate) {
-		throw new UnsupportedOperationException();
+		// Milvus requires a comparison to use a boolean field as predicate
+		appendSql( OPEN_PARENTHESIS );
+		booleanExpressionPredicate.getExpression().accept( this );
+		appendSql( booleanExpressionPredicate.isNegated() ? "==false" : "==true" );
+		appendSql( CLOSE_PARENTHESIS );
 	}
 
 	@Override

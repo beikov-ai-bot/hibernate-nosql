@@ -550,6 +550,17 @@ public class MilvusDialect extends Dialect {
 	}
 
 	@Override
+	public void appendBooleanValueString(SqlAppender appender, boolean bool) {
+		// Milvus can't compare a boolean field with a number
+		appender.appendSql( bool ? "true" : "false" );
+	}
+
+	@Override
+	public String toBooleanValueString(boolean bool) {
+		return bool ? "true" : "false";
+	}
+
+	@Override
 	public boolean supportsOnDeleteAction(OnDeleteAction action) {
 		return action != OnDeleteAction.CASCADE && super.supportsOnDeleteAction( action );
 	}

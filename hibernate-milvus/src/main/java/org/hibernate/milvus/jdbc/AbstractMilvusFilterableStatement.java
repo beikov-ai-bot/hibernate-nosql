@@ -4,11 +4,13 @@
  */
 package org.hibernate.milvus.jdbc;
 
+import java.util.List;
 import java.util.Map;
 
 public abstract class AbstractMilvusFilterableStatement extends AbstractMilvusCollectionStatement {
 	private String filter;
 	private Map<String, MilvusTypedValue> filterTemplateValues;
+	private List<MilvusFilterFragment> filterFragments;
 
 	public AbstractMilvusFilterableStatement() {
 	}
@@ -17,6 +19,7 @@ public abstract class AbstractMilvusFilterableStatement extends AbstractMilvusCo
 		super( original );
 		this.filter = original.filter;
 		this.filterTemplateValues = original.filterTemplateValues;
+		this.filterFragments = original.filterFragments;
 	}
 
 	public int parameterCount() {
@@ -45,5 +48,13 @@ public abstract class AbstractMilvusFilterableStatement extends AbstractMilvusCo
 
 	public void setFilterTemplateValues(Map<String, MilvusTypedValue> filterTemplateValues) {
 		this.filterTemplateValues = filterTemplateValues;
+	}
+
+	public List<MilvusFilterFragment> getFilterFragments() {
+		return filterFragments;
+	}
+
+	public void setFilterFragments(List<MilvusFilterFragment> filterFragments) {
+		this.filterFragments = filterFragments;
 	}
 }

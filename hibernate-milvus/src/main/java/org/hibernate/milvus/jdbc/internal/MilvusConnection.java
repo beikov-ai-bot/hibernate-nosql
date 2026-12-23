@@ -40,10 +40,12 @@ import io.milvus.v2.service.vector.response.QueryResp;
 import io.milvus.v2.service.vector.response.SearchResp;
 import io.milvus.v2.service.vector.response.UpsertResp;
 import org.hibernate.internal.util.QuotingHelper;
+import org.hibernate.milvus.jdbc.AbstractMilvusFilterableStatement;
 import org.hibernate.milvus.jdbc.MilvusBooleanValue;
 import org.hibernate.milvus.jdbc.MilvusCreateCollection;
 import org.hibernate.milvus.jdbc.MilvusDelete;
 import org.hibernate.milvus.jdbc.MilvusDropCollection;
+import org.hibernate.milvus.jdbc.MilvusFilterFragment;
 import org.hibernate.milvus.jdbc.MilvusFloatVectorValue;
 import org.hibernate.milvus.jdbc.MilvusHelper;
 import org.hibernate.milvus.jdbc.MilvusHybridAnnSearch;
@@ -94,10 +96,12 @@ import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 import java.util.SortedMap;
 import java.util.TimeZone;
@@ -375,17 +379,109 @@ public class MilvusConnection implements Connection {
 		if ( query.getPartitionName() != null ) {
 			builder.partitionName( query.getPartitionName() );
 		}
+		final ResolvedFilter resolvedFilter = resolveFilter( query, parameterValues );
+		if ( resolvedFilter.filter() != null ) {
+			builder.filter( resolvedFilter.filter() );
+		}
+		if ( resolvedFilter.templateValues() != null ) {
+			builder.filterTemplateValues( resolvedFilter.templateValues() );
+		}
 		if ( query.getIds() != null ) {
-			builder.ids( determineIdValues( query.getIds(), parameterValues ) );
-		}
-		if ( query.getFilter() != null ) {
-			builder.filter( query.getFilter() );
-		}
-		if ( query.getFilterTemplateValues() != null ) {
-			builder.filterTemplateValues( determineValueMap( query.getFilterTemplateValues(), parameterValues ) );
+			final List<Object> ids = determineIdValues( query.getIds(), parameterValues );
+			if ( ids.isEmpty() ) {
+				// Only null ids were given, which match nothing
+				builder.filter( MATCH_NOTHING_FILTER );
+				builder.filterTemplateValues( new HashMap<>() );
+			}
+			else {
+				builder.ids( ids );
+			}
 		}
 
 		return client.delete( builder.build() );
+	}
+
+	private static final String MATCH_NOTHING_FILTER = "1==0";
+
+	private record ResolvedFilter(String filter, Map<String, Object> templateValues) {
+	}
+
+	/**
+	 * Determines the filter and the filter template values to send to Milvus.
+	 * Milvus can't bind a null value, so the parts of the filter that depend on the nullness of a parameter value
+	 * are {@linkplain MilvusFilterFragment fragments}, which are resolved here.
+	 */
+	private ResolvedFilter resolveFilter(AbstractMilvusFilterableStatement statement, Object[] parameterValues)
+			throws SQLException {
+		String filter = statement.getFilter();
+		final List<MilvusFilterFragment> fragments = statement.getFilterFragments();
+		if ( filter != null && fragments != null ) {
+			for ( int i = 0; i < fragments.size(); i++ ) {
+				final MilvusFilterFragment fragment = fragments.get( i );
+				final Object value = parameterValues[fragment.parameterPosition() - 1];
+				final boolean useNullText = switch ( fragment.nullCondition() ) {
+					case NULL -> value == null;
+					case ANY_NULL_ELEMENT -> countElements( value, true ) != 0;
+					case NO_NON_NULL_ELEMENT -> countElements( value, false ) == 0;
+				};
+				filter = filter.replace(
+						MilvusFilterFragment.token( i ),
+						useNullText ? fragment.whenNull() : fragment.whenNotNull()
+				);
+			}
+		}
+		if ( statement.getFilterTemplateValues() == null ) {
+			return new ResolvedFilter( filter, null );
+		}
+		final Map<String, Object> templateValues = new LinkedHashMap<>();
+		for ( Map.Entry<String, MilvusTypedValue> entry : statement.getFilterTemplateValues().entrySet() ) {
+			if ( filter != null && entry.getValue() instanceof MilvusParameterValue parameterValue
+					&& isTemporal( parameterValues[parameterValue.index()] ) ) {
+				// Milvus only compares a timestamp field with an ISO literal, not with a template value
+				filter = filter.replace(
+						"{" + entry.getKey() + "}",
+						"ISO " + doubleQuoteEscapedString(
+								determineJsonValue( parameterValues[parameterValue.index()] ).getAsString() )
+				);
+				continue;
+			}
+			final Object value = determineValue( entry.getValue(), parameterValues );
+			// Milvus can't bind a null value. Such a value is not referred to by the filter anymore
+			if ( value != null && ( filter == null || filter.contains( "{" + entry.getKey() + "}" ) ) ) {
+				templateValues.put( entry.getKey(), value );
+			}
+		}
+		return new ResolvedFilter( filter, templateValues );
+	}
+
+	private static boolean isTemporal(Object value) {
+		return value instanceof java.util.Date
+				|| value instanceof DateWithCalendar
+				|| value instanceof java.util.Calendar
+				|| value instanceof java.time.temporal.Temporal;
+	}
+
+	/**
+	 * The number of null or non-null elements of an array parameter value. A null value has no elements.
+	 */
+	private static int countElements(Object value, boolean nullElements) throws SQLException {
+		final Object[] elements = value instanceof MilvusArray array && array.getArray() instanceof Object[] objects
+				? objects
+				: value instanceof Object[] objects ? objects : null;
+		int count = 0;
+		if ( elements != null ) {
+			for ( Object element : elements ) {
+				if ( ( element == null ) == nullElements ) {
+					count++;
+				}
+			}
+		}
+		return count;
+	}
+
+	private static Object[] nonNullElements(Object[] elements) {
+		// A null element can never match, and Milvus can't bind it
+		return Arrays.stream( elements ).filter( Objects::nonNull ).toArray();
 	}
 
 	private Map<String, Object> determineValueMap(Map<String, MilvusTypedValue> filterTemplateValues, Object[] parameterValues) throws SQLException {
@@ -692,7 +788,7 @@ public class MilvusConnection implements Connection {
 			// See #determineNativeNumberValue for the rationale of these transformations
 			return switch ( array.getBaseDataType() ) {
 				case Float -> {
-					final Object[] originalArray = (Object[]) array.getArray();
+					final Object[] originalArray = nonNullElements( (Object[]) array.getArray() );
 					final Object[] newArray = new Object[ originalArray.length ];
 					for ( int i = 0; i < originalArray.length; i++ ) {
 						newArray[i] = Double.parseDouble( originalArray[i].toString() );
@@ -700,14 +796,14 @@ public class MilvusConnection implements Connection {
 					yield Arrays.asList( newArray );
 				}
 				case Int8, Int16 -> {
-					final Object[] originalArray = (Object[]) array.getArray();
+					final Object[] originalArray = nonNullElements( (Object[]) array.getArray() );
 					final Object[] newArray = new Object[ originalArray.length ];
 					for ( int i = 0; i < originalArray.length; i++ ) {
 						newArray[i] = ((Number) originalArray[i]).intValue();
 					}
 					yield Arrays.asList( newArray );
 				}
-				case Bool, VarChar, Double, Int32, Int64 -> Arrays.asList( (Object[]) array.getArray() );
+				case Bool, VarChar, Double, Int32, Int64 -> Arrays.asList( nonNullElements( (Object[]) array.getArray() ) );
 				default -> throw new SQLException( "Unsupported vector type: " + array.getArray().getClass().getName() );
 			};
 		}
@@ -813,8 +909,9 @@ public class MilvusConnection implements Connection {
 		if ( query.getOutputFields() != null ) {
 			builder.outputFields( query.getOutputFields() );
 		}
-		if ( query.getFilter() != null ) {
-			builder.filter( query.getFilter() );
+		final ResolvedFilter resolvedFilter = resolveFilter( query, parameterValues );
+		if ( resolvedFilter.filter() != null ) {
+			builder.filter( resolvedFilter.filter() );
 		}
 		if ( query.getConsistencyLevel() != null ) {
 			builder.consistencyLevel( query.getConsistencyLevel() );
@@ -824,8 +921,8 @@ public class MilvusConnection implements Connection {
 		}
 		builder.offset( query.getOffset() );
 		builder.limit( query.getLimit() );
-		if ( query.getFilterTemplateValues() != null ) {
-			builder.filterTemplateValues( determineValueMap( query.getFilterTemplateValues(), parameterValues ) );
+		if ( resolvedFilter.templateValues() != null ) {
+			builder.filterTemplateValues( resolvedFilter.templateValues() );
 		}
 
 		// Search specific
@@ -855,7 +952,8 @@ public class MilvusConnection implements Connection {
 		if ( query.getMetricType() != null ) {
 			builder.metricType( query.getMetricType() );
 		}
-		if ( query.getTopK() != 0 ) {
+		// The top-k is only a default, since it would override the limit of the query
+		if ( query.getTopK() != 0 && query.getLimit() == 0L ) {
 			builder.topK( query.getTopK() );
 		}
 		if ( query.getRoundDecimal() != 0 ) {
@@ -944,9 +1042,7 @@ public class MilvusConnection implements Connection {
 			builder.partitionNames( query.getPartitionNames() );
 		}
 		if ( query.getSearches() != null ) {
-			final String filter = query.getFilter() == null
-					? null
-					: inlineValues( query.getFilter(), query.getFilterTemplateValues(), parameterValues );
+			final String filter = inlineValues( resolveFilter( query, parameterValues ) );
 			final ArrayList<AnnSearchReq> searchRequests = new ArrayList<>( query.getSearches().size() );
 			for ( MilvusHybridAnnSearch search : query.getSearches() ) {
 				final AnnSearchReq.AnnSearchReqBuilder reqBuilder = AnnSearchReq.builder();
@@ -1012,11 +1108,12 @@ public class MilvusConnection implements Connection {
 		return client.hybridSearch( builder.build() );
 	}
 
-	private String inlineValues(String filter, Map<String, MilvusTypedValue> filterTemplateValues, Object[] parameterValues) throws SQLException {
-		if ( filter == null || filter.isEmpty() || filterTemplateValues == null || filterTemplateValues.isEmpty() ) {
+	private String inlineValues(ResolvedFilter resolvedFilter) throws SQLException {
+		String filter = resolvedFilter.filter();
+		final Map<String, Object> valueMap = resolvedFilter.templateValues();
+		if ( filter == null || filter.isEmpty() || valueMap == null || valueMap.isEmpty() ) {
 			return filter;
 		}
-		final Map<String, Object> valueMap = determineValueMap( filterTemplateValues, parameterValues );
 		for ( Map.Entry<String, Object> entry : valueMap.entrySet() ) {
 			final String searchPattern = "{"+ entry.getKey() + "}";
 			if ( !filter.contains( searchPattern ) ) {
@@ -1057,10 +1154,11 @@ public class MilvusConnection implements Connection {
 		if ( query.getOutputFields() != null ) {
 			builder.outputFields( query.getOutputFields() );
 		}
-		if ( query.getFilter() != null ) {
-			builder.filter( query.getFilter() );
-			if ( query.getFilterTemplateValues() != null ) {
-				builder.filterTemplateValues( determineValueMap( query.getFilterTemplateValues(), parameterValues ) );
+		final ResolvedFilter resolvedFilter = resolveFilter( query, parameterValues );
+		if ( resolvedFilter.filter() != null ) {
+			builder.filter( resolvedFilter.filter() );
+			if ( resolvedFilter.templateValues() != null ) {
+				builder.filterTemplateValues( resolvedFilter.templateValues() );
 			}
 		}
 		if ( query.getConsistencyLevel() != null ) {
@@ -1074,7 +1172,15 @@ public class MilvusConnection implements Connection {
 
 		// Query specific
 		if ( query.getIds() != null ) {
-			builder.ids( determineIdValues( query.getIds(), parameterValues ) );
+			final List<Object> ids = determineIdValues( query.getIds(), parameterValues );
+			if ( ids.isEmpty() ) {
+				// Only null ids were given, which match nothing
+				builder.filter( MATCH_NOTHING_FILTER );
+				builder.filterTemplateValues( new HashMap<>() );
+			}
+			else {
+				builder.ids( ids );
+			}
 		}
 
 		return client.query( builder.build() );
@@ -1086,10 +1192,15 @@ public class MilvusConnection implements Connection {
 		for ( MilvusTypedValue value : ids ) {
 			if ( value  instanceof MilvusParameterValue parameterValue ) {
 				final Object idValue = determineTemplateValue( parameterValues[parameterValue.index()] );
+				// A null id matches nothing
 				if ( idValue instanceof List<?> idValues ) {
-					arrayList.addAll( idValues );
+					for ( Object element : idValues ) {
+						if ( element != null ) {
+							arrayList.add( element );
+						}
+					}
 				}
-				else {
+				else if ( idValue != null ) {
 					arrayList.add( idValue );
 				}
 			}
