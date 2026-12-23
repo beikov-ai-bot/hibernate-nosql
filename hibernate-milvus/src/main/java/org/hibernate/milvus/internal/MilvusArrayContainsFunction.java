@@ -44,7 +44,9 @@ public class MilvusArrayContainsFunction extends ArrayContainsUnnestFunction {
 		final JdbcMapping needleType = needleTypeContainer == null ? null : needleTypeContainer.getSingleJdbcMapping();
 		if ( needleType == null || needleType instanceof BasicPluralType<?, ?> ) {
 			LOG.deprecatedArrayContainsWithArray();
-			if ( !nullable ) {
+			// Milvus only supports null checks on fields. A literal is known to be non-null
+			// and a parameter can't be bound to null in a filter, so no check is needed for these
+			if ( !nullable && needleExpression.getColumnReference() != null ) {
 				sqlAppender.append( "(not array_contains(" );
 				needleExpression.accept( walker );
 				sqlAppender.append( ",null)) and " );
@@ -56,7 +58,9 @@ public class MilvusArrayContainsFunction extends ArrayContainsUnnestFunction {
 			sqlAppender.append( ')' );
 		}
 		else {
-			if ( !nullable ) {
+			// Milvus only supports null checks on fields. A literal is known to be non-null
+			// and a parameter can't be bound to null in a filter, so no check is needed for these
+			if ( !nullable && needleExpression.getColumnReference() != null ) {
 				needleExpression.accept( walker );
 				sqlAppender.append( " is not null and " );
 			}

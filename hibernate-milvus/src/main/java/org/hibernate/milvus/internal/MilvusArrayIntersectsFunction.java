@@ -30,7 +30,9 @@ public class MilvusArrayIntersectsFunction extends ArrayIntersectsUnnestFunction
 			ReturnableType<?> returnType, SqlAstTranslator<?> walker) {
 		final Expression haystackExpression = (Expression) sqlAstArguments.get( 0 );
 		final Expression needleExpression = (Expression) sqlAstArguments.get( 1 );
-		if ( !nullable ) {
+		// Milvus only supports null checks on fields. A literal is known to be non-null
+		// and a parameter can't be bound to null in a filter, so no check is needed for these
+		if ( !nullable && needleExpression.getColumnReference() != null ) {
 			sqlAppender.append( "(not array_contains(" );
 			needleExpression.accept( walker );
 			sqlAppender.append( ",null)) and " );

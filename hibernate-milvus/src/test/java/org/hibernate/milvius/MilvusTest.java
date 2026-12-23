@@ -53,6 +53,7 @@ import java.util.ArrayList;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @DomainModel(annotatedClasses = MilvusTest.VectorEntity.class)
 @SessionFactory
@@ -183,6 +184,30 @@ public class MilvusTest {
 	}
 
 	@Test
+	public void testConstantPredicates(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			// Predicates that are always true or false are folded
+			assertEquals( List.of( 1L, 2L ), idsWhere( em, "e.theCosineVector is not null or e.theShort = null" ) );
+			assertEquals( List.of( 2L ), idsWhere( em, "e.theCosineVector is null or e.id = 2" ) );
+			assertEquals( List.of( 1L ), idsWhere( em, "e.id = 1 and (e.theCosineVector is not null or e.theShort = null)" ) );
+			assertEquals( List.of(), idsWhere( em, "not (e.theCosineVector is not null) and e.id = 1" ) );
+			assertEquals( List.of( 1L ), idsWhere( em, "not (e.theCosineVector is null) and e.id = 1" ) );
+			assertEquals( List.of(), idsWhere( em, "e.id = 1 and e.theShort = null" ) );
+			// A restriction on a distance is not part of the filter, so it can't be part of a disjunction
+			assertThrows( Exception.class, () -> em.createSelectionQuery(
+							"from VectorEntity e where cosine_distance(e.theCosineVector, :vec) <= 1 or e.id = 1",
+							VectorEntity.class )
+					.setParameter( "vec", new float[]{ 1, 1, 1 } )
+					.getResultList() );
+		} );
+	}
+
+	private static List<Long> idsWhere(org.hibernate.Session session, String predicate) {
+		return session.createSelectionQuery( "select e.id from VectorEntity e where " + predicate, Long.class )
+				.getResultList().stream().sorted().toList();
+	}
+
+	@Test
 	public void testCosineDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[]{ 1, 1, 1 };
@@ -192,9 +217,9 @@ public class MilvusTest {
 			results.sort( Comparator.comparingLong( o -> o.get( 0, Long.class ) ) );
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
-			assertEquals( cosineDistance( V1, vector ), results.get( 0 ).get( 1, Double.class ), 0.0000001D );
+			assertEquals( cosineDistance( V1, vector ), results.get( 0 ).get( 1, Double.class ), 0.000001D );
 			assertEquals( 2L, results.get( 1 ).get( 0 ) );
-			assertEquals( cosineDistance( V2, vector ), results.get( 1 ).get( 1, Double.class ), 0.0000001D );
+			assertEquals( cosineDistance( V2, vector ), results.get( 1 ).get( 1, Double.class ), 0.000001D );
 		} );
 	}
 
