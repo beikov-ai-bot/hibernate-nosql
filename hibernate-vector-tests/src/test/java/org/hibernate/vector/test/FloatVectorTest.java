@@ -7,6 +7,7 @@ package org.hibernate.vector.test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Tuple;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -42,7 +43,12 @@ import static org.hibernate.nosql.testing.VectorTestHelper.taxicabDistance;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DomainModel(annotatedClasses = FloatVectorTest.VectorEntity.class)
+@DomainModel(annotatedClasses = {
+		FloatVectorTest.IpVectorEntity.class,
+		FloatVectorTest.CosineVectorEntity.class,
+		FloatVectorTest.L1VectorEntity.class,
+		FloatVectorTest.L2VectorEntity.class
+})
 @SessionFactory
 @BootstrapServiceRegistry(
 		javaServices = @BootstrapServiceRegistry.JavaService(
@@ -60,11 +66,23 @@ public class FloatVectorTest {
 	@BeforeEach
 	public void prepareData(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			em.persist( new VectorEntity( 1L, V1 ) );
-			em.persist( new VectorEntity( 2L, V2 ) );
+			em.persist( new IpVectorEntity( 1L, V1 ) );
+			em.persist( new CosineVectorEntity( 1L, V1 ) );
+			em.persist( new L1VectorEntity( 1L, V1 ) );
+			em.persist( new L2VectorEntity( 1L, V1 ) );
+			em.persist( new IpVectorEntity( 2L, V2 ) );
+			em.persist( new CosineVectorEntity( 2L, V2 ) );
+			em.persist( new L1VectorEntity( 2L, V2 ) );
+			em.persist( new L2VectorEntity( 2L, V2 ) );
 		} );
-		EventualConsistentTestHelper.awaitExisting( scope, VectorEntity.class, 1L );
-		EventualConsistentTestHelper.awaitExisting( scope, VectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, IpVectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, CosineVectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, L1VectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, L2VectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, IpVectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, CosineVectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, L1VectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, L2VectorEntity.class, 2L );
 	}
 
 	@AfterEach
@@ -75,18 +93,17 @@ public class FloatVectorTest {
 	@Test
 	public void testRead(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			VectorEntity tableRecord;
-			tableRecord = em.find( VectorEntity.class, 1L );
-			assertArrayEquals( new float[]{ 1, 2, 3 }, tableRecord.getTheIpVector() );
-			assertArrayEquals( new float[]{ 1, 2, 3 }, tableRecord.getTheCosineVector() );
-			assertArrayEquals( new float[]{ 1, 2, 3 }, tableRecord.getTheL1Vector() );
-			assertArrayEquals( new float[]{ 1, 2, 3 }, tableRecord.getTheL2Vector() );
+			assertArrayEquals( new float[]{ 1, 2, 3 }, em.find( IpVectorEntity.class, 1L ).getEmbedding() );
+			// Stores like Chroma normalize vectors for the cosine metric, which is also the default metric,
+			// so allow for a rounding error
+			assertArrayEquals( new float[]{ 1, 2, 3 }, em.find( CosineVectorEntity.class, 1L ).getEmbedding(), 0.000001f );
+			assertArrayEquals( new float[]{ 1, 2, 3 }, em.find( L1VectorEntity.class, 1L ).getEmbedding(), 0.000001f );
+			assertArrayEquals( new float[]{ 1, 2, 3 }, em.find( L2VectorEntity.class, 1L ).getEmbedding() );
 
-			tableRecord = em.find( VectorEntity.class, 2L );
-			assertArrayEquals( new float[]{ 4, 5, 6 }, tableRecord.getTheIpVector() );
-			assertArrayEquals( new float[]{ 4, 5, 6 }, tableRecord.getTheCosineVector() );
-			assertArrayEquals( new float[]{ 4, 5, 6 }, tableRecord.getTheL1Vector() );
-			assertArrayEquals( new float[]{ 4, 5, 6 }, tableRecord.getTheL2Vector() );
+			assertArrayEquals( new float[]{ 4, 5, 6 }, em.find( IpVectorEntity.class, 2L ).getEmbedding() );
+			assertArrayEquals( new float[]{ 4, 5, 6 }, em.find( CosineVectorEntity.class, 2L ).getEmbedding(), 0.000001f );
+			assertArrayEquals( new float[]{ 4, 5, 6 }, em.find( L1VectorEntity.class, 2L ).getEmbedding(), 0.000001f );
+			assertArrayEquals( new float[]{ 4, 5, 6 }, em.find( L2VectorEntity.class, 2L ).getEmbedding() );
 		} );
 	}
 
@@ -94,7 +111,7 @@ public class FloatVectorTest {
 	@RequiresDialectFeature(feature = VectorDialectFeatureChecks.SupportsExpressionsInSelectClause.class)
 	public void testCast(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final Tuple vector = em.createSelectionQuery( "select cast(e.theIpVector as string), cast('[1, 1, 1]' as vector(3)) from VectorEntity e where e.id = 1", Tuple.class )
+			final Tuple vector = em.createSelectionQuery( "select cast(e.embedding as string), cast('[1, 1, 1]' as vector(3)) from IpVectorEntity e where e.id = 1", Tuple.class )
 					.getSingleResult();
 			assertArrayEquals( new float[]{ 1, 2, 3 }, VectorHelper.parseFloatVector( vector.get( 0, String.class ) ) );
 			assertArrayEquals( new float[]{ 1, 1, 1 }, vector.get( 1, float[].class ) );
@@ -108,7 +125,7 @@ public class FloatVectorTest {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[] { 1, 1, 1 };
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, cosine_distance(e.theCosineVector, :vec) from VectorEntity e order by 2",
+							"select e.id, cosine_distance(e.embedding, :vec) from CosineVectorEntity e order by 2",
 							Tuple.class
 					)
 					.setParameter( "vec", vector )
@@ -128,7 +145,7 @@ public class FloatVectorTest {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[] { 1, 1, 1 };
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, euclidean_distance(e.theL2Vector, :vec) from VectorEntity e order by 2",
+							"select e.id, euclidean_distance(e.embedding, :vec) from L2VectorEntity e order by 2",
 							Tuple.class
 					)
 					.setParameter( "vec", vector )
@@ -147,7 +164,7 @@ public class FloatVectorTest {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[] { 1, 1, 1 };
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, euclidean_squared_distance(e.theL2Vector, :vec) from VectorEntity e order by 2",
+							"select e.id, euclidean_squared_distance(e.embedding, :vec) from L2VectorEntity e order by 2",
 							Tuple.class
 					)
 					.setParameter( "vec", vector )
@@ -166,7 +183,7 @@ public class FloatVectorTest {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[] { 1, 1, 1 };
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, taxicab_distance(e.theL1Vector, :vec) from VectorEntity e order by 2",
+							"select e.id, taxicab_distance(e.embedding, :vec) from L1VectorEntity e order by 2",
 							Tuple.class
 					)
 					.setParameter( "vec", vector )
@@ -186,7 +203,7 @@ public class FloatVectorTest {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[] { 1, 1, 1 };
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, inner_product(e.theIpVector, :vec) from VectorEntity e order by 2 desc",
+							"select e.id, inner_product(e.embedding, :vec) from IpVectorEntity e order by 2 desc",
 							Tuple.class
 					)
 					.setParameter( "vec", vector )
@@ -206,7 +223,7 @@ public class FloatVectorTest {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[] { 1, 1, 1 };
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, negative_inner_product(e.theIpVector, :vec) from VectorEntity e order by 2 asc",
+							"select e.id, negative_inner_product(e.embedding, :vec) from IpVectorEntity e order by 2 asc",
 							Tuple.class
 					)
 					.setParameter( "vec", vector )
@@ -224,7 +241,7 @@ public class FloatVectorTest {
 	public void testVectorDims(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, vector_dims(e.theIpVector) from VectorEntity e order by e.id",
+							"select e.id, vector_dims(e.embedding) from IpVectorEntity e order by e.id",
 							Tuple.class
 					)
 					.getResultList();
@@ -242,7 +259,7 @@ public class FloatVectorTest {
 	public void testVectorNorm(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, vector_norm(e.theIpVector) from VectorEntity e order by e.id",
+							"select e.id, vector_norm(e.embedding) from IpVectorEntity e order by e.id",
 							Tuple.class
 					)
 					.getResultList();
@@ -260,7 +277,7 @@ public class FloatVectorTest {
 	public void testL2Norm(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, l2_norm(e.theIpVector) from VectorEntity e order by e.id",
+							"select e.id, l2_norm(e.embedding) from IpVectorEntity e order by e.id",
 							Tuple.class
 					)
 					.getResultList();
@@ -277,7 +294,7 @@ public class FloatVectorTest {
 	public void testL2Normalize(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, l2_normalize(e.theIpVector) from VectorEntity e order by e.id",
+							"select e.id, l2_normalize(e.embedding) from IpVectorEntity e order by e.id",
 							Tuple.class
 					)
 					.getResultList();
@@ -294,7 +311,7 @@ public class FloatVectorTest {
 	public void testSubvector(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, subvector(e.theIpVector, 1, 1) from VectorEntity e order by e.id",
+							"select e.id, subvector(e.embedding, 1, 1) from IpVectorEntity e order by e.id",
 							Tuple.class
 					)
 					.getResultList();
@@ -313,7 +330,7 @@ public class FloatVectorTest {
 	public void testBinaryQuantize(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final List<Tuple> results = em.createSelectionQuery(
-							"select e.id, binary_quantize(e.theIpVector) from VectorEntity e order by e.id",
+							"select e.id, binary_quantize(e.embedding) from IpVectorEntity e order by e.id",
 							Tuple.class
 					)
 					.getResultList();
@@ -325,39 +342,23 @@ public class FloatVectorTest {
 		} );
 	}
 
-	@Entity(name = "VectorEntity")
-	public static class VectorEntity {
+	@MappedSuperclass
+	public static abstract class AbstractVectorEntity {
 
 		@Id
 		private Long id;
 
-		@Column( name = "the_ip_vector", nullable = false )
+		@Column( name = "embedding", nullable = false )
 		@JdbcTypeCode(SqlTypes.VECTOR)
 		@Array(length = 3)
-		private float[] theIpVector;
-		@Column( name = "the_cosine_vector", nullable = false )
-		@JdbcTypeCode(SqlTypes.VECTOR)
-		@Array(length = 3)
-		private float[] theCosineVector;
-		@Column( name = "the_l1_vector", nullable = false )
-		@JdbcTypeCode(SqlTypes.VECTOR)
-		@Array(length = 3)
-		private float[] theL1Vector;
-		@Column( name = "the_l2_vector", nullable = false )
-		@JdbcTypeCode(SqlTypes.VECTOR)
-		@Array(length = 3)
-		private float[] theL2Vector;
+		private float[] embedding;
 
-
-		public VectorEntity() {
+		public AbstractVectorEntity() {
 		}
 
-		public VectorEntity(Long id, float[] theVector) {
+		public AbstractVectorEntity(Long id, float[] embedding) {
 			this.id = id;
-			this.theIpVector = theVector;
-			this.theCosineVector = theVector;
-			this.theL1Vector = theVector;
-			this.theL2Vector = theVector;
+			this.embedding = embedding;
 		}
 
 		public Long getId() {
@@ -368,36 +369,56 @@ public class FloatVectorTest {
 			this.id = id;
 		}
 
-		public float[] getTheIpVector() {
-			return theIpVector;
+		public float[] getEmbedding() {
+			return embedding;
 		}
 
-		public void setTheIpVector(float[] theIpVector) {
-			this.theIpVector = theIpVector;
+		public void setEmbedding(float[] embedding) {
+			this.embedding = embedding;
+		}
+	}
+
+	@Entity( name = "IpVectorEntity" )
+	public static class IpVectorEntity extends AbstractVectorEntity {
+
+		public IpVectorEntity() {
 		}
 
-		public float[] getTheCosineVector() {
-			return theCosineVector;
+		public IpVectorEntity(Long id, float[] embedding) {
+			super( id, embedding );
+		}
+	}
+
+	@Entity( name = "CosineVectorEntity" )
+	public static class CosineVectorEntity extends AbstractVectorEntity {
+
+		public CosineVectorEntity() {
 		}
 
-		public void setTheCosineVector(float[] theCosineVector) {
-			this.theCosineVector = theCosineVector;
+		public CosineVectorEntity(Long id, float[] embedding) {
+			super( id, embedding );
+		}
+	}
+
+	@Entity( name = "L1VectorEntity" )
+	public static class L1VectorEntity extends AbstractVectorEntity {
+
+		public L1VectorEntity() {
 		}
 
-		public float[] getTheL1Vector() {
-			return theL1Vector;
+		public L1VectorEntity(Long id, float[] embedding) {
+			super( id, embedding );
+		}
+	}
+
+	@Entity( name = "L2VectorEntity" )
+	public static class L2VectorEntity extends AbstractVectorEntity {
+
+		public L2VectorEntity() {
 		}
 
-		public void setTheL1Vector(float[] theL1Vector) {
-			this.theL1Vector = theL1Vector;
-		}
-
-		public float[] getTheL2Vector() {
-			return theL2Vector;
-		}
-
-		public void setTheL2Vector(float[] theL2Vector) {
-			this.theL2Vector = theL2Vector;
+		public L2VectorEntity(Long id, float[] embedding) {
+			super( id, embedding );
 		}
 	}
 }

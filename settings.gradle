@@ -114,6 +114,7 @@ buildCache {
 }
 
 include 'hibernate-nosql-core'
+include 'hibernate-chroma'
 include 'hibernate-milvus'
 include 'hibernate-neo4j'
 include 'hibernate-basic-tests'

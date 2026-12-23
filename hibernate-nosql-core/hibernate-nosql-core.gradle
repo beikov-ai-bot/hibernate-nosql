@@ -20,6 +20,7 @@ dependencies {
     testImplementation libs.hibernate.models.jandex
 //    testImplementation project( path: ':hibernate-core', configuration: 'tests' )
 
+    testCompileOnly project(':hibernate-chroma')
     testCompileOnly project(':hibernate-milvus')
 
     if ( db.startsWith( 'neo4j' ) ) {
@@ -27,6 +28,9 @@ dependencies {
     }
     else if ( db.startsWith( 'milvus' ) ) {
         testRuntimeOnly project(':hibernate-milvus')
+    }
+    else if ( db.startsWith( 'chroma' ) ) {
+        testRuntimeOnly project(':hibernate-chroma')
     }
 }
 

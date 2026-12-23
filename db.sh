@@ -133,6 +133,17 @@ compose_wait() {
 
 ###############################################################################
 
+chroma() {
+  chroma_1_5
+}
+
+chroma_1_5() {
+    compose_down "chroma"
+    compose_up "latest/chroma/docker-compose.yaml"
+}
+
+###############################################################################
+
 milvus() {
   milvus_3_0
 }
@@ -183,6 +194,8 @@ done
 if [ -z ${1} ]; then
     echo "No db name provided"
     echo "Provide one of:"
+    echo -e "\tchroma"
+    echo -e "\tchroma_1_5"
     echo -e "\tmilvus"
     echo -e "\tmilvus_3_0"
     echo -e "\tmilvus_2_6"

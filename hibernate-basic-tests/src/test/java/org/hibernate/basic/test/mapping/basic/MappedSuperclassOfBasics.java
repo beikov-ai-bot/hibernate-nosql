@@ -389,7 +389,23 @@ public abstract class MappedSuperclassOfBasics<ID> {
 
 	public void assertEqual(MappedSuperclassOfBasics<ID> that, EqualityCheck check) {
 		assertEquals( getId(), that.getId() );
-		if ( check == EqualityCheck.NUMERICS ) {
+		if ( check == EqualityCheck.CLOB ) {
+			try {
+				if ( getTheClob() == null || that.getTheClob() == null ) {
+					assertEquals( getTheClob(), that.getTheClob() );
+				}
+				else {
+					assertEquals(
+							getTheClob().getSubString( 1, (int) getTheClob().length() ),
+							that.getTheClob().getSubString( 1, (int) that.getTheClob().length() )
+					);
+				}
+			}
+			catch (SQLException e) {
+				throw new RuntimeException( e );
+			}
+		}
+		else if ( check == EqualityCheck.NUMERICS ) {
 			if ( getTheBigDecimal() == null || that.getTheBigDecimal() == null ) {
 				assertEquals( getTheBigDecimal(), that.getTheBigDecimal() );
 			}
@@ -437,15 +453,6 @@ public abstract class MappedSuperclassOfBasics<ID> {
 			assertEquals( getTheUuid(), that.getTheUuid() );
 			assertEquals( getTheInetAddress(), that.getTheInetAddress() );
 			try {
-				if ( getTheClob() == null || that.getTheClob() == null ) {
-					assertEquals( getTheClob(), that.getTheClob() );
-				}
-				else {
-					assertEquals(
-							getTheClob().getSubString( 1, (int) getTheClob().length() ),
-							that.getTheClob().getSubString( 1, (int) that.getTheClob().length() )
-					);
-				}
 				if ( getTheBlob() == null || that.getTheBlob() == null ) {
 					assertEquals( getTheBlob(), that.getTheBlob() );
 				}
@@ -594,6 +601,7 @@ public abstract class MappedSuperclassOfBasics<ID> {
 
 	public enum EqualityCheck {
 		NUMERICS,
+		CLOB,
 		OTHER
 	}
 }

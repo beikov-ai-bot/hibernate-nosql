@@ -73,12 +73,9 @@ public class SparseByteVectorTest {
 	@Test
 	public void testRead(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			VectorEntity tableRecord;
-			tableRecord = em.find( VectorEntity.class, 1L );
-			assertArrayEquals( new byte[]{ 0, 2, 3 }, tableRecord.getTheVector().toDenseVector() );
+			assertArrayEquals( new byte[]{ 0, 2, 3 }, em.find( VectorEntity.class, 1L ).getEmbedding().toDenseVector() );
 
-			tableRecord = em.find( VectorEntity.class, 2L );
-			assertArrayEquals( new byte[]{ 0, 5, 6 }, tableRecord.getTheVector().toDenseVector()  );
+			assertArrayEquals( new byte[]{ 0, 5, 6 }, em.find( VectorEntity.class, 2L ).getEmbedding().toDenseVector()  );
 		} );
 	}
 
@@ -87,7 +84,7 @@ public class SparseByteVectorTest {
 	public void testCast(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final String literal = VectorTestHelper.vectorSparseStringLiteral( new byte[] {1, 1, 1}, em );
-			final Tuple vector = em.createSelectionQuery( "select cast(e.theVector as string), cast('" + literal + "' as sparse_byte_vector(3)) from VectorEntity e where e.id = 1", Tuple.class )
+			final Tuple vector = em.createSelectionQuery( "select cast(e.embedding as string), cast('" + literal + "' as sparse_byte_vector(3)) from VectorEntity e where e.id = 1", Tuple.class )
 					.getSingleResult();
 			assertEquals( VectorTestHelper.vectorSparseStringLiteral( V1, em ), vector.get( 0, String.class ) );
 			assertEquals( new SparseByteVector( new byte[]{ 1, 1, 1 } ), vector.get( 1, SparseByteVector.class ) );
@@ -99,7 +96,7 @@ public class SparseByteVectorTest {
 	public void testCosineDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final byte[] vector = new byte[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, cosine_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, cosine_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", new SparseByteVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -115,7 +112,7 @@ public class SparseByteVectorTest {
 	public void testEuclideanDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final byte[] vector = new byte[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", new SparseByteVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -131,7 +128,7 @@ public class SparseByteVectorTest {
 	public void testEuclideanSquaredDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final byte[] vector = new byte[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_squared_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_squared_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", new SparseByteVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -148,7 +145,7 @@ public class SparseByteVectorTest {
 	public void testTaxicabDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final byte[] vector = new byte[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, taxicab_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, taxicab_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", new SparseByteVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -164,7 +161,7 @@ public class SparseByteVectorTest {
 	public void testInnerProduct(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final byte[] vector = new byte[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, inner_product(e.theVector, :vec), negative_inner_product(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, inner_product(e.embedding, :vec), negative_inner_product(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", new SparseByteVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -183,7 +180,7 @@ public class SparseByteVectorTest {
 	public void testHammingDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final byte[] vector = new byte[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, hamming_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, hamming_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", new SparseByteVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -198,7 +195,7 @@ public class SparseByteVectorTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsVectorDims.class)
 	public void testVectorDims(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_dims(e.theVector) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_dims(e.embedding) from VectorEntity e order by e.id", Tuple.class )
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
@@ -212,7 +209,7 @@ public class SparseByteVectorTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsVectorNorm.class)
 	public void testVectorNorm(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_norm(e.theVector) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_norm(e.embedding) from VectorEntity e order by e.id", Tuple.class )
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
@@ -228,17 +225,17 @@ public class SparseByteVectorTest {
 		@Id
 		private Long id;
 
-		@Column( name = "the_vector" )
+		@Column( name = "embedding" )
 		@JdbcTypeCode(SqlTypes.SPARSE_VECTOR_INT8)
 		@Array(length = 3)
-		private SparseByteVector theVector;
+		private SparseByteVector embedding;
 
 		public VectorEntity() {
 		}
 
-		public VectorEntity(Long id, SparseByteVector theVector) {
+		public VectorEntity(Long id, SparseByteVector embedding) {
 			this.id = id;
-			this.theVector = theVector;
+			this.embedding = embedding;
 		}
 
 		public Long getId() {
@@ -249,12 +246,12 @@ public class SparseByteVectorTest {
 			this.id = id;
 		}
 
-		public SparseByteVector getTheVector() {
-			return theVector;
+		public SparseByteVector getEmbedding() {
+			return embedding;
 		}
 
-		public void setTheVector(SparseByteVector theVector) {
-			this.theVector = theVector;
+		public void setEmbedding(SparseByteVector embedding) {
+			this.embedding = embedding;
 		}
 	}
 }

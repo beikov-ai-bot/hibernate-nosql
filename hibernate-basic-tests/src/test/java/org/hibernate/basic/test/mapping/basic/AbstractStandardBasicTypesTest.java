@@ -62,6 +62,27 @@ public abstract class AbstractStandardBasicTypesTest<ID, T extends MappedSupercl
 	}
 
 	@Test
+	public void testReadClob(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			T entity1 = em.find( factory.getEntityClass(), emptyEntityId );
+			factory.createEmptyEntity().assertEqual( entity1, MappedSuperclassOfBasics.EqualityCheck.CLOB );
+
+			T entity3 = em.find( factory.getEntityClass(), maximumEntityId );
+			factory.createMaximumEntity().assertEqual( entity3, MappedSuperclassOfBasics.EqualityCheck.CLOB );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsEmptyLongText.class)
+	public void testReadEmptyClob(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			// The minimum entity has an empty clob
+			T entity2 = em.find( factory.getEntityClass(), minimumEntityId );
+			factory.createMinimumEntity().assertEqual( entity2, MappedSuperclassOfBasics.EqualityCheck.CLOB );
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsArbitraryNumerics.class)
 	public void testReadNumeric(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {

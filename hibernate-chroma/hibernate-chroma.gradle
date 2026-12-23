@@ -1,0 +1,33 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * Copyright Red Hat Inc. and Hibernate Authors
+ */
+
+plugins {
+    id "local.publishing-java-module"
+}
+
+description = 'Hibernate\'s extensions for the Chroma vector store'
+
+dependencies {
+    api project( ':hibernate-nosql-core' )
+    implementation libs.hibernate.vector
+
+    implementation libs.gson
+
+    testImplementation project( ':hibernate-nosql-testing' )
+    testImplementation libs.hibernate.testing
+}
+
+test {
+    include '**/**'
+}
+
+tasks.withType( JavaCompile ).configureEach {
+    // The JDBC driver talks to Chroma through the JDK HttpClient,
+    // so allow that module in addition to the modules that the build limits compilation to
+    final int limitModulesIndex = options.compilerArgs.indexOf( '--limit-modules' )
+    if ( limitModulesIndex != -1 ) {
+        options.compilerArgs.set( limitModulesIndex + 1, options.compilerArgs.get( limitModulesIndex + 1 ) + ',java.net.http' )
+    }
+}

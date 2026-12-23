@@ -35,6 +35,18 @@ ext {
                     'jdbc.datasource' : 'org.neo4j.jdbc.Neo4jDriver',
                     'connection.init_sql' : ''
             ],
+            chroma : [
+                    'db.dialect' : 'org.hibernate.chroma.ChromaDialect',
+                    'jdbc.driver': 'org.hibernate.chroma.jdbc.internal.ChromaDriver',
+                    // The user is the Chroma tenant and the password is the API key
+                    'jdbc.user'  : 'default_tenant',
+                    'jdbc.pass'  : '',
+                    // Use the IPv4 loopback address by default, since the container port is only published for IPv4
+                    'jdbc.url'   : 'jdbc:chroma://' + ( dbHost == 'localhost' ? '127.0.0.1' : dbHost ) + ':8000/default_database',
+                    'jdbc.datasource' : 'org.hibernate.chroma.jdbc.internal.ChromaDriver',
+                    'connection.init_sql' : '',
+                    'hibernate.dialect.native_param_markers' : 'true'
+            ],
             milvus : [
                     'db.dialect' : 'org.hibernate.milvus.MilvusDialect',
                     'jdbc.driver': 'org.hibernate.milvus.jdbc.internal.MilvusDriver',

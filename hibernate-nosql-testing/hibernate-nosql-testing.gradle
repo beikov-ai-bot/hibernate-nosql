@@ -10,6 +10,7 @@ plugins {
 description = 'Support for testing Hibernate ORM functionality for NoSQL databases'
 
 dependencies {
+    implementation project( ':hibernate-chroma' )
     implementation project( ':hibernate-milvus' )
     implementation project( ':hibernate-neo4j' )
     implementation libs.hibernate.testing

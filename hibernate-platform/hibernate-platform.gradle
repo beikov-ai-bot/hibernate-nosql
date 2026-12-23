@@ -10,6 +10,7 @@ dependencies {
     constraints {
         api project( ":hibernate-nosql-core" )
 
+        api project( ":hibernate-chroma" )
         api project( ":hibernate-milvus" )
         api project( ":hibernate-neo4j" )
 

@@ -6,6 +6,8 @@ import org.hibernate.boot.spi.AdditionalMappingContributions;
 import org.hibernate.boot.spi.AdditionalMappingContributor;
 import org.hibernate.boot.spi.InFlightMetadataCollector;
 import org.hibernate.boot.spi.MetadataBuildingContext;
+import org.hibernate.chroma.ChromaDialect;
+import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.Column;
 import org.hibernate.mapping.Index;
 import org.hibernate.mapping.PersistentClass;
@@ -13,27 +15,57 @@ import org.hibernate.mapping.Table;
 import org.hibernate.milvus.MilvusDialect;
 
 import java.util.List;
+import java.util.Locale;
 
+/**
+ * Vector stores usually require choosing the distance metric of a vector column upfront through an index.
+ * The vector tests use one entity per metric, named {@code <Metric>VectorEntity} e.g. {@code CosineVectorEntity},
+ * that has a single vector column named {@value #VECTOR_COLUMN_NAME}.
+ * This contributor adds a matching index for such entities if the store supports the metric.
+ */
 public class IndexAdditionalMappingContributor implements AdditionalMappingContributor {
+
+	public static final String VECTOR_COLUMN_NAME = "embedding";
+	private static final String ENTITY_NAME_SUFFIX = "VectorEntity";
+
 	@Override
 	public void contribute(
 			AdditionalMappingContributions contributions,
 			InFlightMetadataCollector metadata,
 			ResourceStreamLocator resourceStreamLocator,
 			MetadataBuildingContext buildingContext) {
-		if ( metadata.getDatabase().getDialect() instanceof MilvusDialect ) {
-			for ( PersistentClass entityBinding : metadata.getEntityBindings() ) {
-				final Table table = entityBinding.getTable();
-				for ( String metric : List.of( "ip", "cosine", "l2", "hamming", "jaccard" ) ) {
-					final String vectorColumnName = "the_" + metric + "_vector";
-					final Column column = table.getColumn( Identifier.toIdentifier( vectorColumnName ) );
-					if ( column != null ) {
-						final Index index = table.getOrCreateIndex( "vec_" + metric );
-						index.addColumn( column );
-						index.setOptions( "metric=" + metric );
-					}
-				}
+		final List<String> supportedMetrics = supportedMetrics( metadata.getDatabase().getDialect() );
+		if ( supportedMetrics.isEmpty() ) {
+			return;
+		}
+		for ( PersistentClass entityBinding : metadata.getEntityBindings() ) {
+			final String jpaEntityName = entityBinding.getJpaEntityName();
+			if ( jpaEntityName == null || !jpaEntityName.endsWith( ENTITY_NAME_SUFFIX ) ) {
+				continue;
+			}
+			final String metric = jpaEntityName
+					.substring( 0, jpaEntityName.length() - ENTITY_NAME_SUFFIX.length() )
+					.toLowerCase( Locale.ROOT );
+			if ( !supportedMetrics.contains( metric ) ) {
+				continue;
+			}
+			final Table table = entityBinding.getTable();
+			final Column column = table.getColumn( Identifier.toIdentifier( VECTOR_COLUMN_NAME ) );
+			if ( column != null ) {
+				final Index index = table.getOrCreateIndex( "vec_" + metric );
+				index.addColumn( column );
+				index.setOptions( "metric=" + metric );
 			}
 		}
+	}
+
+	private static List<String> supportedMetrics(Dialect dialect) {
+		if ( dialect instanceof MilvusDialect ) {
+			return List.of( "ip", "cosine", "l2", "hamming", "jaccard" );
+		}
+		else if ( dialect instanceof ChromaDialect ) {
+			return List.of( "ip", "cosine", "l2" );
+		}
+		return List.of();
 	}
 }

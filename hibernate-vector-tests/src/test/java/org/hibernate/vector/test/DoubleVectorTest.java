@@ -72,12 +72,9 @@ public class DoubleVectorTest {
 	@Test
 	public void testRead(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			VectorEntity tableRecord;
-			tableRecord = em.find( VectorEntity.class, 1L );
-			assertArrayEquals( new double[]{ 1, 2, 3 }, tableRecord.getTheVector(), 0 );
+			assertArrayEquals( new double[]{ 1, 2, 3 }, em.find( VectorEntity.class, 1L ).getEmbedding(), 0 );
 
-			tableRecord = em.find( VectorEntity.class, 2L );
-			assertArrayEquals( new double[]{ 4, 5, 6 }, tableRecord.getTheVector(), 0 );
+			assertArrayEquals( new double[]{ 4, 5, 6 }, em.find( VectorEntity.class, 2L ).getEmbedding(), 0 );
 		} );
 	}
 
@@ -85,7 +82,7 @@ public class DoubleVectorTest {
 	@RequiresDialectFeature(feature = VectorDialectFeatureChecks.SupportsExpressionsInSelectClause.class)
 	public void testCast(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final Tuple vector = em.createSelectionQuery( "select cast(e.theVector as string), cast('[1, 1, 1]' as double_vector(3)) from VectorEntity e where e.id = 1", Tuple.class )
+			final Tuple vector = em.createSelectionQuery( "select cast(e.embedding as string), cast('[1, 1, 1]' as double_vector(3)) from VectorEntity e where e.id = 1", Tuple.class )
 					.getSingleResult();
 			assertArrayEquals( new double[]{ 1, 2, 3 }, VectorHelper.parseDoubleVector( vector.get( 0, String.class ) ) );
 			assertArrayEquals( new double[]{ 1, 1, 1 }, vector.get( 1, double[].class ) );
@@ -97,7 +94,7 @@ public class DoubleVectorTest {
 	public void testCosineDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final double[] vector = new double[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, cosine_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, cosine_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", vector )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -113,7 +110,7 @@ public class DoubleVectorTest {
 	public void testEuclideanDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final double[] vector = new double[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", vector )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -129,7 +126,7 @@ public class DoubleVectorTest {
 	public void testEuclideanSquaredDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final double[] vector = new double[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_squared_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, euclidean_squared_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", vector )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -145,7 +142,7 @@ public class DoubleVectorTest {
 	public void testTaxicabDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final double[] vector = new double[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, taxicab_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, taxicab_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", vector )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -161,7 +158,7 @@ public class DoubleVectorTest {
 	public void testInnerProduct(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final double[] vector = new double[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, inner_product(e.theVector, :vec), negative_inner_product(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, inner_product(e.embedding, :vec), negative_inner_product(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", vector )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -179,7 +176,7 @@ public class DoubleVectorTest {
 	public void testHammingDistance(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final double[] vector = new double[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, hamming_distance(e.theVector, :vec) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, hamming_distance(e.embedding, :vec) from VectorEntity e order by e.id", Tuple.class )
 					.setParameter( "vec", vector )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -193,7 +190,7 @@ public class DoubleVectorTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsVectorDims.class)
 	public void testVectorDims(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_dims(e.theVector) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_dims(e.embedding) from VectorEntity e order by e.id", Tuple.class )
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
@@ -208,7 +205,7 @@ public class DoubleVectorTest {
 	@SkipForDialect(dialectClass = OracleDialect.class, reason = "Oracle 23.9 bug")
 	public void testVectorNorm(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_norm(e.theVector) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_norm(e.embedding) from VectorEntity e order by e.id", Tuple.class )
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
@@ -224,17 +221,17 @@ public class DoubleVectorTest {
 		@Id
 		private Long id;
 
-		@Column( name = "the_vector" )
+		@Column( name = "embedding" )
 		@JdbcTypeCode(SqlTypes.VECTOR_FLOAT64)
 		@Array(length = 3)
-		private double[] theVector;
+		private double[] embedding;
 
 		public VectorEntity() {
 		}
 
-		public VectorEntity(Long id, double[] theVector) {
+		public VectorEntity(Long id, double[] embedding) {
 			this.id = id;
-			this.theVector = theVector;
+			this.embedding = embedding;
 		}
 
 		public Long getId() {
@@ -245,12 +242,12 @@ public class DoubleVectorTest {
 			this.id = id;
 		}
 
-		public double[] getTheVector() {
-			return theVector;
+		public double[] getEmbedding() {
+			return embedding;
 		}
 
-		public void setTheVector(double[] theVector) {
-			this.theVector = theVector;
+		public void setEmbedding(double[] embedding) {
+			this.embedding = embedding;
 		}
 	}
 }
