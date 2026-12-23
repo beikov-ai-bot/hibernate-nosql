@@ -26,8 +26,8 @@ jacksonAnnotations = "2.23"
 jackson = "2.23.1"
 
 # JDBC Libs
-h2 = "2.5.252"
-neo4j = "6.15.2"
+h2 = "2.6.260"
+neo4j = "6.16.0"
 milvus2_6 = "2.6.28"
 milvus3_0 = "3.0.14"
 oracle = "23.26.4.0.0"
@@ -41,17 +41,17 @@ slf4j = "2.0.20"
 # Asciidocs
 hibernate-asciidoctor-theme = "6.1.6.Final"
 hibernate-extensions = "3.2.1.Final"
-asciidoctorj = "3.0.0"
+asciidoctorj = "3.1.0"
 
 # Compilation (static checks)
 jetbrainsAnnotations = "26.1.0"
-errorprone = "2.53.0"
+errorprone = "2.54.0"
 nullaway = "0.14.4"
 ## For custom NullAway LibraryModels
 guava = "33.8.0-jre"
 
 # Plugins
-develocity = "4.6.1"
+develocity = "4.6.2"
 customUserData = "2.8.0"
 asciidoctor = "4.0.5"
 spotless = "8.12.0"
