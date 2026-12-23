@@ -1,5 +1,6 @@
 package org.hibernate.nosql.testing;
 
+import org.hibernate.chroma.ChromaDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.milvus.MilvusDialect;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
@@ -11,27 +12,36 @@ public final class BasicDialectFeatureChecks {
 	private BasicDialectFeatureChecks() {
 	}
 
+	public static class SupportsEmptyLongText implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Chroma stores long text as document, and can't tell an empty document from no document
+			return !(dialect instanceof ChromaDialect);
+		}
+	}
+
 	public static class SupportsArbitraryNumerics implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus only supports float/double
-			return !(dialect instanceof MilvusDialect);
+			// Chroma only supports 64-bit integer and floating point numbers
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
 		}
 	}
 
 	public static class SupportsCompositePrimaryKey implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {
-			// Milvus only supports a single primary key
-			return !(dialect instanceof MilvusDialect);
+			// Milvus and Chroma only support a single primary key
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
 		}
 	}
 
 	public static class SupportsJoins implements DialectFeatureCheck {
 		@Override
 		public boolean apply(Dialect dialect) {
-			// Milvus does not support joins
-			return !(dialect instanceof MilvusDialect);
+			// Milvus and Chroma do not support joins
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
 		}
 	}
 
@@ -48,7 +58,17 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus does not support joins, but MilvusMetadataContributor takes care of making fetches of collection
 			// parts through separate selects. This expects that the MilvusSettings#JOIN_TABLE_COMPATIBILITY is true.
-			return true;
+			// Chroma does not support join tables or collection tables at all
+			return !(dialect instanceof ChromaDialect);
+		}
+	}
+
+	public static class SupportsCollectionTables implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Chroma does not support collection tables, since it can only filter by the id of a record
+			// and has no means to model the composite key of a collection table
+			return !(dialect instanceof ChromaDialect);
 		}
 	}
 
@@ -72,7 +92,8 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus does not allow a predicate in the UPSERT statement
-			return !(dialect instanceof MilvusDialect);
+			// Chroma does not report whether an update affected a record
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
 		}
 	}
 
@@ -80,6 +101,31 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus does not allow selection of anything but columns
+			// Chroma only allows selecting columns and the distance of a vector search
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+		}
+	}
+
+	public static class SupportsMutationQueries implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Milvus only supports updates by primary key
+			return !(dialect instanceof MilvusDialect);
+		}
+	}
+
+	public static class SupportsStaleRemoveDetection implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Milvus does not report whether a delete affected a record
+			return !(dialect instanceof MilvusDialect);
+		}
+	}
+
+	public static class SupportsCaseInsensitiveLike implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Milvus has no case-insensitive pattern matching and can't apply functions to a column
 			return !(dialect instanceof MilvusDialect);
 		}
 	}

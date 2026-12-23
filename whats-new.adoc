@@ -19,3 +19,9 @@ The first release of Hibernate NoSQL includes
 * A basic implementation of the Jakarta NoSQL 1.0 specification
 * Connector and Dialect for Milvus to do basic querying and vector search
 * Dialect for Neo4j, using the official Neo4j JDBC driver
+
+== Chroma support
+
+The new `hibernate-chroma` module provides a JDBC driver and a dialect for the https://www.trychroma.com/[Chroma] vector store.
+It supports CRUD operations, basic queries, vector search and hybrid search i.e. the combination of vector search
+with metadata or full-text filters. See the link:{userGuideBase}#chroma[User Guide] for details.

@@ -160,6 +160,10 @@ The following table illustrates a list of commands for various databases that ca
 |`./db.sh neo4j`
 |`./gradlew test -Pdb=neo4j`
 
+|Chroma
+|`./db.sh chroma`
+|`./gradlew test -Pdb=chroma`
+
 |Milvus
 |`./db.sh milvus`
 |`./gradlew test -Pdb=milvus`

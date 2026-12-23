@@ -4,6 +4,7 @@
  */
 package org.hibernate.basic.test.mapping.basic;
 
+import org.hibernate.chroma.ChromaSettings;
 import org.hibernate.milvus.MilvusSettings;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
@@ -11,7 +12,10 @@ import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.Setting;
 
 @DomainModel(annotatedClasses = LongIdBasicEntity.class)
-@ServiceRegistry(settings = @Setting(name = MilvusSettings.ADD_MISSING_VECTOR_FIELD, value = "true"))
+@ServiceRegistry(settings = {
+		@Setting(name = MilvusSettings.ADD_MISSING_VECTOR_FIELD, value = "true"),
+		@Setting(name = ChromaSettings.ADD_MISSING_VECTOR_FIELD, value = "true")
+})
 @SessionFactory
 public class LongIdBasicTypesTest extends AbstractStandardBasicTypesTest<Long, LongIdBasicEntity> {
 	public LongIdBasicTypesTest() {

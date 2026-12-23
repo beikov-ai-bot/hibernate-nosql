@@ -7,6 +7,7 @@ package org.hibernate.vector.test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Tuple;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -37,7 +38,7 @@ import static org.hibernate.nosql.testing.VectorTestHelper.vectorSparseStringLit
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
-@DomainModel(annotatedClasses = SparseIpFloatVectorTest.VectorEntity.class)
+@DomainModel(annotatedClasses = SparseIpFloatVectorTest.IpVectorEntity.class)
 @SessionFactory
 @BootstrapServiceRegistry(
 		javaServices = @BootstrapServiceRegistry.JavaService(
@@ -55,11 +56,11 @@ public class SparseIpFloatVectorTest {
 	@BeforeEach
 	public void prepareData(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			em.persist( new VectorEntity( 1L, new SparseFloatVector( V1 ) ) );
-			em.persist( new VectorEntity( 2L, new SparseFloatVector( V2 ) ) );
+			em.persist( new IpVectorEntity( 1L, new SparseFloatVector( V1 ) ) );
+			em.persist( new IpVectorEntity( 2L, new SparseFloatVector( V2 ) ) );
 		} );
-		EventualConsistentTestHelper.awaitExisting( scope, VectorEntity.class, 1L );
-		EventualConsistentTestHelper.awaitExisting( scope, VectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, IpVectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, IpVectorEntity.class, 2L );
 	}
 
 	@AfterEach
@@ -70,12 +71,9 @@ public class SparseIpFloatVectorTest {
 	@Test
 	public void testRead(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			VectorEntity tableRecord;
-			tableRecord = em.find( VectorEntity.class, 1L );
-			assertArrayEquals( new float[]{ 0, 2, 3 }, tableRecord.getTheIpVector().toDenseVector() );
+			assertArrayEquals( new float[]{ 0, 2, 3 }, em.find( IpVectorEntity.class, 1L ).getEmbedding().toDenseVector() );
 
-			tableRecord = em.find( VectorEntity.class, 2L );
-			assertArrayEquals( new float[]{ 0, 5, 6 }, tableRecord.getTheIpVector().toDenseVector()  );
+			assertArrayEquals( new float[]{ 0, 5, 6 }, em.find( IpVectorEntity.class, 2L ).getEmbedding().toDenseVector()  );
 		} );
 	}
 
@@ -84,7 +82,7 @@ public class SparseIpFloatVectorTest {
 	public void testCast(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final String literal = vectorSparseStringLiteral( new float[] {1, 1, 1}, em );
-			final Tuple vector = em.createSelectionQuery( "select cast(e.theIpVector as string), cast('" + literal + "' as sparse_float_vector(3)) from VectorEntity e where e.id = 1", Tuple.class )
+			final Tuple vector = em.createSelectionQuery( "select cast(e.embedding as string), cast('" + literal + "' as sparse_float_vector(3)) from IpVectorEntity e where e.id = 1", Tuple.class )
 					.getSingleResult();
 			assertEquals( vectorSparseStringLiteral( V1, em ), normalizeVectorString( vector.get( 0, String.class ) ) );
 			assertEquals( new SparseFloatVector( new float[]{ 1, 1, 1 } ), vector.get( 1, SparseFloatVector.class ) );
@@ -96,7 +94,7 @@ public class SparseIpFloatVectorTest {
 	public void testInnerProduct(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, inner_product(e.theIpVector, :vec) from VectorEntity e order by 2 desc", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, inner_product(e.embedding, :vec) from IpVectorEntity e order by 2 desc", Tuple.class )
 					.setParameter( "vec", new SparseFloatVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -112,7 +110,7 @@ public class SparseIpFloatVectorTest {
 	public void testNegativeInnerProduct(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final float[] vector = new float[]{ 1, 1, 1 };
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, negative_inner_product(e.theIpVector, :vec) from VectorEntity e order by 2 asc", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, negative_inner_product(e.embedding, :vec) from IpVectorEntity e order by 2 asc", Tuple.class )
 					.setParameter( "vec", new SparseFloatVector( vector ) )
 					.getResultList();
 			assertEquals( 2, results.size() );
@@ -127,7 +125,7 @@ public class SparseIpFloatVectorTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsVectorDims.class)
 	public void testVectorDims(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_dims(e.theIpVector) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_dims(e.embedding) from IpVectorEntity e order by e.id", Tuple.class )
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
@@ -141,7 +139,7 @@ public class SparseIpFloatVectorTest {
 	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsVectorNorm.class)
 	public void testVectorNorm(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_norm(e.theIpVector) from VectorEntity e order by e.id", Tuple.class )
+			final List<Tuple> results = em.createSelectionQuery( "select e.id, vector_norm(e.embedding) from IpVectorEntity e order by e.id", Tuple.class )
 					.getResultList();
 			assertEquals( 2, results.size() );
 			assertEquals( 1L, results.get( 0 ).get( 0 ) );
@@ -151,23 +149,23 @@ public class SparseIpFloatVectorTest {
 		} );
 	}
 
-	@Entity( name = "VectorEntity" )
-	public static class VectorEntity {
+	@MappedSuperclass
+	public static abstract class AbstractVectorEntity {
 
 		@Id
 		private Long id;
 
-		@Column( name = "the_ip_vector" )
+		@Column( name = "embedding" )
 		@JdbcTypeCode(SqlTypes.SPARSE_VECTOR_FLOAT32)
 		@Array(length = 3)
-		private SparseFloatVector theIpVector;
+		private SparseFloatVector embedding;
 
-		public VectorEntity() {
+		public AbstractVectorEntity() {
 		}
 
-		public VectorEntity(Long id, SparseFloatVector theIpVector) {
+		public AbstractVectorEntity(Long id, SparseFloatVector embedding) {
 			this.id = id;
-			this.theIpVector = theIpVector;
+			this.embedding = embedding;
 		}
 
 		public Long getId() {
@@ -178,12 +176,23 @@ public class SparseIpFloatVectorTest {
 			this.id = id;
 		}
 
-		public SparseFloatVector getTheIpVector() {
-			return theIpVector;
+		public SparseFloatVector getEmbedding() {
+			return embedding;
 		}
 
-		public void setTheIpVector(SparseFloatVector theVector) {
-			this.theIpVector = theVector;
+		public void setEmbedding(SparseFloatVector embedding) {
+			this.embedding = embedding;
+		}
+	}
+
+	@Entity( name = "IpVectorEntity" )
+	public static class IpVectorEntity extends AbstractVectorEntity {
+
+		public IpVectorEntity() {
+		}
+
+		public IpVectorEntity(Long id, SparseFloatVector embedding) {
+			super( id, embedding );
 		}
 	}
 }

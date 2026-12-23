@@ -155,6 +155,7 @@ updates:
   # Monitor docker images in compose files for database version updates
   - package-ecosystem: docker-compose
     directories:
+      - "/docker-compose/latest/chroma"
       - "/docker-compose/latest/milvus"
       - "/docker-compose/latest/neo4j"
     schedule:

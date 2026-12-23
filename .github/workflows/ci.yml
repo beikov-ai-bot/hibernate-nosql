@@ -40,6 +40,7 @@ jobs:
       # h2 is a sanity check for the compilation and the ORM-based implementation.
       # neo4j tests the graph database integration.
       # milvus tests the vector database integration (two versions).
+      # chroma tests the vector store integration.
       #
       # --- JDKs ---
       # We generally build with JDK 25, but our baseline is Java 17,
@@ -55,6 +56,8 @@ jobs:
             "runner-property": "RUNNER_DB_MILVUS" },
           { "name": "milvus 3.0", "rdbms": "milvus_3_0",
             "runner-property": "RUNNER_DB_MILVUS" },
+          { "name": "chroma", "rdbms": "chroma",
+            "runner-property": "RUNNER_DB_CHROMA" },
           { "name": "JDK", "java-test-version": "17",
             "runner-property": "RUNNER_JDK" },
           { "name": "JDK 17 build", "java-build-version": "17",

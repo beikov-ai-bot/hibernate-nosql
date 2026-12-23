@@ -1,0 +1,162 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * Copyright Red Hat Inc. and Hibernate Authors
+ */
+package org.hibernate.chroma.jdbc.internal;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.sql.Connection;
+import java.sql.Driver;
+import java.sql.DriverManager;
+import java.sql.DriverPropertyInfo;
+import java.sql.SQLException;
+import java.sql.SQLFeatureNotSupportedException;
+import java.time.Duration;
+import java.util.Properties;
+import java.util.logging.Logger;
+
+public class ChromaDriver implements Driver {
+
+	public static final int DEFAULT_PORT = 8000;
+	public static final String DEFAULT_TENANT = "default_tenant";
+	public static final String DEFAULT_DATABASE = "default_database";
+
+	private static Driver registeredDriver;
+
+	static {
+		try {
+			// moved the registerDriver from the constructor to here
+			// because some clients call the driver themselves (I know, as
+			// my early jdbc work did - and that was based on other examples).
+			// Placing it here, means that the driver is registered once only.
+			register();
+		}
+		catch (SQLException e) {
+			throw new ExceptionInInitializerError(e);
+		}
+	}
+
+	@Override
+	public Connection connect(String url, Properties info) throws SQLException {
+		if ( !acceptsURL( url ) ) {
+			// As per the JDBC contract, return null for URLs of other drivers
+			return null;
+		}
+		final URI uri;
+		try {
+			uri = URI.create( url.substring( "jdbc:".length() ) );
+		}
+		catch (IllegalArgumentException e) {
+			throw new SQLException( "Malformed URL: " + url, e );
+		}
+		String tenant = info.getProperty( "user" );
+		final String apiKey = info.getProperty( "password" );
+		String database = info.getProperty( "database" );
+		boolean secure = Boolean.parseBoolean( info.getProperty( "secure" ) );
+		// The collection information is cached unless that is disabled explicitly
+		boolean collectionCache = !"false".equalsIgnoreCase( info.getProperty( "collectionCache" ) );
+		if ( database == null || database.isEmpty() ) {
+			database = uri.getPath();
+			if ( database != null && database.startsWith( "/" ) ) {
+				database = database.substring( 1 );
+			}
+		}
+		final String query = uri.getQuery();
+		if ( query != null && !query.isEmpty() ) {
+			for ( String queryPart : query.split( "&" ) ) {
+				final String[] keyValue = queryPart.split( "=" );
+				if ( keyValue.length != 2 ) {
+					throw new SQLException( "Malformed query: " + uri );
+				}
+				if ( keyValue[0].equals( "secure" ) ) {
+					secure = Boolean.parseBoolean( keyValue[1] );
+				}
+				else if ( keyValue[0].equals( "collectionCache" ) ) {
+					collectionCache = !"false".equalsIgnoreCase( keyValue[1] );
+				}
+			}
+		}
+		if ( uri.getHost() == null ) {
+			throw new SQLException( "Malformed URL, expected jdbc:chroma://<host>[:<port>]/<database> but got: " + url );
+		}
+		if ( tenant == null || tenant.isEmpty() ) {
+			tenant = DEFAULT_TENANT;
+		}
+		if ( database == null || database.isEmpty() ) {
+			database = DEFAULT_DATABASE;
+		}
+		final int port = uri.getPort() == -1 ? DEFAULT_PORT : uri.getPort();
+		final String serverUrl = ( secure ? "https" : "http" ) + "://" + uri.getHost() + ":" + port;
+		final HttpClient client = HttpClient.newBuilder()
+				// Chroma only speaks HTTP/1.1 without TLS
+				.version( HttpClient.Version.HTTP_1_1 )
+				.connectTimeout( Duration.ofSeconds( 30 ) )
+				.build();
+		return new ChromaConnection( client, url, serverUrl, tenant, database, apiKey, collectionCache );
+	}
+
+	@Override
+	public boolean acceptsURL(String url) throws SQLException {
+		return url != null && url.startsWith( "jdbc:chroma:" );
+	}
+
+	@Override
+	public DriverPropertyInfo[] getPropertyInfo(String url, Properties info) throws SQLException {
+		return new DriverPropertyInfo[0];
+	}
+
+	@Override
+	public int getMajorVersion() {
+		return 0;
+	}
+
+	@Override
+	public int getMinorVersion() {
+		return 0;
+	}
+
+	@Override
+	public boolean jdbcCompliant() {
+		return false;
+	}
+
+	@Override
+	public Logger getParentLogger() throws SQLFeatureNotSupportedException {
+		return null;
+	}
+
+	public static void register() throws SQLException {
+		if ( isRegistered() ) {
+			throw new IllegalStateException(
+					"Driver is already registered. It can only be registered once." );
+		}
+		ChromaDriver registeredDriver = new ChromaDriver();
+		DriverManager.registerDriver( registeredDriver );
+		ChromaDriver.registeredDriver = registeredDriver;
+	}
+
+	/**
+	 * According to JDBC specification, this driver is registered against {@link DriverManager} when
+	 * the class is loaded. To avoid leaks, this method allow unregistering the driver so that the
+	 * class can be gc'ed if necessary.
+	 *
+	 * @throws IllegalStateException if the driver is not registered
+	 * @throws SQLException if deregistering the driver fails
+	 */
+	public static void deregister() throws SQLException {
+		if ( registeredDriver == null ) {
+			throw new IllegalStateException(
+					"Driver is not registered (or it has not been registered using ChromaDriver.register() method)" );
+		}
+		DriverManager.deregisterDriver( registeredDriver );
+		registeredDriver = null;
+	}
+
+	/**
+	 * @return {@code true} if the driver is registered against {@link DriverManager}
+	 */
+	public static boolean isRegistered() {
+		return registeredDriver != null;
+	}
+}

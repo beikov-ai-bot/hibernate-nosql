@@ -56,6 +56,48 @@ public abstract class AbstractBasicQueryTest<ID, T extends MappedSuperclassOfBas
 	}
 
 	@Test
+	public void testFilterByParameters(SessionFactoryScope scope) {
+		scope.inTransaction( em -> em.persist( factory.createEmptyEntity() ) );
+		final T emptyEntity = factory.createEmptyEntity();
+		EventualConsistentTestHelper.awaitExisting( scope, factory.getEntityClass(), emptyEntity.getId() );
+		scope.inTransaction( em -> {
+			final T simpleEntity = factory.createSimpleEntity();
+			final var cb = em.getCriteriaBuilder();
+			final var cq = cb.createQuery( factory.getEntityClass() );
+			final var root = cq.from( factory.getEntityClass() );
+			// The values are converted like they are when they are stored
+			cq.where(
+					cb.equal( root.get( "theString" ), simpleEntity.getTheString() ),
+					cb.equal( root.get( "theBoolean" ), simpleEntity.getTheBoolean() ),
+					cb.equal( root.get( "theLong" ), simpleEntity.getTheLong() ),
+					cb.equal( root.get( "theStringEnum" ), simpleEntity.getTheStringEnum() ),
+					cb.equal( root.get( "theOrdinalEnum" ), simpleEntity.getTheOrdinalEnum() ),
+					cb.equal( root.get( "theUuid" ), simpleEntity.getTheUuid() )
+			);
+			final var resultList = em.createSelectionQuery( cq ).getResultList();
+			assertEquals( 1, resultList.size() );
+			assertEquals( simpleEntityId, resultList.get( 0 ).getId() );
+		} );
+	}
+
+	@Test
+	public void testFilterByTemporalParameters(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final T simpleEntity = factory.createSimpleEntity();
+			final var cb = em.getCriteriaBuilder();
+			final var cq = cb.createQuery( factory.getEntityClass() );
+			final var root = cq.from( factory.getEntityClass() );
+			cq.where(
+					cb.equal( root.get( "theLocalDate" ), simpleEntity.getTheLocalDate() ),
+					cb.equal( root.get( "theInstant" ), simpleEntity.getTheInstant() )
+			);
+			final var resultList = em.createSelectionQuery( cq ).getResultList();
+			assertEquals( 1, resultList.size() );
+			assertEquals( simpleEntityId, resultList.get( 0 ).getId() );
+		} );
+	}
+
+	@Test
 	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsSelectingNonColumns.class)
 	public void testArithmetic(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {

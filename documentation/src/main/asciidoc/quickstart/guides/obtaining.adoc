@@ -46,6 +46,7 @@ transitive dependencies for the respective NoSQL database that is in use.
 [cols="40m,~"]
 .NoSQL database modules
 |===
+|hibernate-chroma| Support for the https://www.trychroma.com/[Chroma] vector store
 |hibernate-milvus| Support for the https://milvus.io/[Milvus] database
 |hibernate-neo4j| Support for the https://neo4j.com/[Neo4j] database
 |===

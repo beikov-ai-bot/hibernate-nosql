@@ -78,6 +78,9 @@ dependencies {
         testRuntimeOnly libs.jdbc.milvus26
         testRuntimeOnly project(":hibernate-milvus")
     }
+    else if ( db.startsWith( 'chroma' ) ) {
+        testRuntimeOnly project(":hibernate-chroma")
+    }
     else if ( db.startsWith( 'neo4j' ) ) {
         testRuntimeOnly libs.jdbc.neo4j
         testRuntimeOnly project(":hibernate-neo4j")

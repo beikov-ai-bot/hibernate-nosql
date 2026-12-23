@@ -10,6 +10,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
 public abstract class AbstractPrimaryKeyTest<ID, T extends AbstractPrimaryKeyEntity<ID>> {
 
 	private final PrimaryKeyEntityFactory<ID, T> factory;
@@ -40,6 +42,19 @@ public abstract class AbstractPrimaryKeyTest<ID, T extends AbstractPrimaryKeyEnt
 		scope.inTransaction( em -> {
 			T entity1 = em.find( factory.getEntityClass(), entity1Id );
 			factory.createSimpleEntity().assertEqual( entity1 );
+		} );
+	}
+
+	@Test
+	public void testQueryById(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final String entityName = em.getFactory().getMappingMetamodel()
+					.getEntityDescriptor( factory.getEntityClass() ).getEntityName();
+			T entity1 = em.createSelectionQuery( "from " + entityName + " e where e.id = :id", factory.getEntityClass() )
+					.setParameter( "id", entity1Id )
+					.getSingleResult();
+			factory.createSimpleEntity().assertEqual( entity1 );
+			assertEquals( entity1Id, entity1.getId() );
 		} );
 	}
 

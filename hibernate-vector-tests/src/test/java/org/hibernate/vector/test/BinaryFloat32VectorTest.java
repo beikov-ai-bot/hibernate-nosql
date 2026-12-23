@@ -7,6 +7,7 @@ package org.hibernate.vector.test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.MappedSuperclass;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.boot.spi.AdditionalMappingContributor;
@@ -24,7 +25,10 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 
-@DomainModel(annotatedClasses = BinaryFloat32VectorTest.VectorEntity.class)
+@DomainModel(annotatedClasses = {
+		BinaryFloat32VectorTest.HammingVectorEntity.class,
+		BinaryFloat32VectorTest.JaccardVectorEntity.class
+})
 @SessionFactory
 @BootstrapServiceRegistry(
 		javaServices = @BootstrapServiceRegistry.JavaService(
@@ -39,51 +43,46 @@ public class BinaryFloat32VectorTest extends BinaryFloatVectorTest {
 	@Override
 	public void prepareData(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			em.persist( new VectorEntity( 1L, V1 ) );
-			em.persist( new VectorEntity( 2L, V2 ) );
+			em.persist( new HammingVectorEntity( 1L, V1 ) );
+			em.persist( new JaccardVectorEntity( 1L, V1 ) );
+			em.persist( new HammingVectorEntity( 2L, V2 ) );
+			em.persist( new JaccardVectorEntity( 2L, V2 ) );
 		} );
-		EventualConsistentTestHelper.awaitExisting( scope, VectorEntity.class, 1L );
-		EventualConsistentTestHelper.awaitExisting( scope, VectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, HammingVectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, JaccardVectorEntity.class, 1L );
+		EventualConsistentTestHelper.awaitExisting( scope, HammingVectorEntity.class, 2L );
+		EventualConsistentTestHelper.awaitExisting( scope, JaccardVectorEntity.class, 2L );
 	}
 
 	@Test
 	@Override
 	public void testRead(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
-			VectorEntity tableRecord;
-			tableRecord = em.find( VectorEntity.class, 1L );
-			assertArrayEquals( new float[] { 1, 2, 3 }, tableRecord.getTheHammingVector(), 0 );
-			assertArrayEquals( new float[] { 1, 2, 3 }, tableRecord.getTheJaccardVector(), 0 );
+			assertArrayEquals( new float[] { 1, 2, 3 }, em.find( HammingVectorEntity.class, 1L ).getEmbedding(), 0 );
+			assertArrayEquals( new float[] { 1, 2, 3 }, em.find( JaccardVectorEntity.class, 1L ).getEmbedding(), 0 );
 
-			tableRecord = em.find( VectorEntity.class, 2L );
-			assertArrayEquals( new float[] { 4, 5, 6 }, tableRecord.getTheHammingVector(), 0 );
-			assertArrayEquals( new float[] { 4, 5, 6 }, tableRecord.getTheJaccardVector(), 0 );
+			assertArrayEquals( new float[] { 4, 5, 6 }, em.find( HammingVectorEntity.class, 2L ).getEmbedding(), 0 );
+			assertArrayEquals( new float[] { 4, 5, 6 }, em.find( JaccardVectorEntity.class, 2L ).getEmbedding(), 0 );
 		} );
 	}
 
-	@Entity(name = "VectorEntity")
-	public static class VectorEntity {
+	@MappedSuperclass
+	public static abstract class AbstractVectorEntity {
 
 		@Id
 		private Long id;
 
-		@Column( name = "the_hamming_vector", nullable = false )
+		@Column( name = "embedding", nullable = false )
 		@JdbcTypeCode(SqlTypes.VECTOR_FLOAT32)
 		@Array(length = 3)
-		private float[] theHammingVector;
-		@Column( name = "the_jaccard_vector", nullable = false )
-		@JdbcTypeCode(SqlTypes.VECTOR_FLOAT32)
-		@Array(length = 3)
-		private float[] theJaccardVector;
+		private float[] embedding;
 
-
-		public VectorEntity() {
+		public AbstractVectorEntity() {
 		}
 
-		public VectorEntity(Long id, float[] theVector) {
+		public AbstractVectorEntity(Long id, float[] embedding) {
 			this.id = id;
-			this.theHammingVector = theVector;
-			this.theJaccardVector = theVector;
+			this.embedding = embedding;
 		}
 
 		public Long getId() {
@@ -94,20 +93,34 @@ public class BinaryFloat32VectorTest extends BinaryFloatVectorTest {
 			this.id = id;
 		}
 
-		public float[] getTheHammingVector() {
-			return theHammingVector;
+		public float[] getEmbedding() {
+			return embedding;
 		}
 
-		public void setTheHammingVector(float[] theHammingVector) {
-			this.theHammingVector = theHammingVector;
+		public void setEmbedding(float[] embedding) {
+			this.embedding = embedding;
+		}
+	}
+
+	@Entity( name = "HammingVectorEntity" )
+	public static class HammingVectorEntity extends AbstractVectorEntity {
+
+		public HammingVectorEntity() {
 		}
 
-		public float[] getTheJaccardVector() {
-			return theJaccardVector;
+		public HammingVectorEntity(Long id, float[] embedding) {
+			super( id, embedding );
+		}
+	}
+
+	@Entity( name = "JaccardVectorEntity" )
+	public static class JaccardVectorEntity extends AbstractVectorEntity {
+
+		public JaccardVectorEntity() {
 		}
 
-		public void setTheJaccardVector(float[] theJaccardVector) {
-			this.theJaccardVector = theJaccardVector;
+		public JaccardVectorEntity(Long id, float[] embedding) {
+			super( id, embedding );
 		}
 	}
 }
