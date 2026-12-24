@@ -13,6 +13,7 @@ dependencies {
     testImplementation project( ':hibernate-chroma' )
     testImplementation project( ':hibernate-milvus' )
     testImplementation project( ':hibernate-neo4j' )
+    testImplementation project( ':hibernate-qdrant' )
     testImplementation project( ':hibernate-nosql-testing' )
     testImplementation libs.hibernate.testing
     testImplementation libs.hibernate.vector

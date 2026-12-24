@@ -3,6 +3,7 @@ package org.hibernate.nosql.testing;
 import org.hibernate.chroma.ChromaDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.milvus.MilvusDialect;
+import org.hibernate.qdrant.QdrantDialect;
 import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 
 public final class VectorDialectFeatureChecks {
@@ -13,8 +14,9 @@ public final class VectorDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus only supports selecting column references and aggregate functions
-			// Chroma only supports selecting column references and the distance of a vector search
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			// Chroma and Qdrant only support selecting column references and the distance of a vector search
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect)
+					&& !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -22,7 +24,8 @@ public final class VectorDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Most databases only support the binary operations hamming and jaccard distance on binary vectors
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect)
+					&& !(dialect instanceof QdrantDialect);
 		}
 	}
 

@@ -41,6 +41,7 @@ jobs:
       # neo4j tests the graph database integration.
       # milvus tests the vector database integration (two versions).
       # chroma tests the vector store integration.
+      # qdrant tests the vector database integration.
       #
       # --- JDKs ---
       # We generally build with JDK 25, but our baseline is Java 17,
@@ -58,6 +59,8 @@ jobs:
             "runner-property": "RUNNER_DB_MILVUS" },
           { "name": "chroma", "rdbms": "chroma",
             "runner-property": "RUNNER_DB_CHROMA" },
+          { "name": "qdrant", "rdbms": "qdrant",
+            "runner-property": "RUNNER_DB_QDRANT" },
           { "name": "JDK", "java-test-version": "17",
             "runner-property": "RUNNER_JDK" },
           { "name": "JDK 17 build", "java-build-version": "17",

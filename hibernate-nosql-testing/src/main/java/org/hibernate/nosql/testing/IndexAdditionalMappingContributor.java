@@ -13,6 +13,7 @@ import org.hibernate.mapping.Index;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
 import org.hibernate.milvus.MilvusDialect;
+import org.hibernate.qdrant.QdrantDialect;
 
 import java.util.List;
 import java.util.Locale;
@@ -65,6 +66,9 @@ public class IndexAdditionalMappingContributor implements AdditionalMappingContr
 		}
 		else if ( dialect instanceof ChromaDialect ) {
 			return List.of( "ip", "cosine", "l2" );
+		}
+		else if ( dialect instanceof QdrantDialect ) {
+			return List.of( "ip", "cosine", "l2", "l1" );
 		}
 		return List.of();
 	}

@@ -8,6 +8,8 @@ import org.hibernate.basic.test.mapping.primarykey.AbstractPrimaryKeyTest;
 import org.hibernate.basic.test.mapping.primarykey.PrimaryKeyEntityFactory;
 import org.hibernate.chroma.ChromaSettings;
 import org.hibernate.milvus.MilvusSettings;
+import org.hibernate.nosql.testing.BasicDialectFeatureChecks;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
@@ -19,6 +21,7 @@ import org.hibernate.testing.orm.junit.Setting;
 		@Setting(name = ChromaSettings.ADD_MISSING_VECTOR_FIELD, value = "true")
 })
 @SessionFactory
+@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsStringPrimaryKey.class)
 public class StringIdPrimaryKeyTest extends AbstractPrimaryKeyTest<String, StringIdPrimaryKeyEntity> {
 
 	public StringIdPrimaryKeyTest() {

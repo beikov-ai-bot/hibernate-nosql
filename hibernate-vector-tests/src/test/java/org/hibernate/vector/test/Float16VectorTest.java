@@ -19,6 +19,9 @@ import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.qdrant.QdrantSettings;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.type.SqlTypes;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
+import static org.hibernate.nosql.testing.VectorTestHelper.cosineDistance;
 import static org.hibernate.nosql.testing.VectorTestHelper.euclideanNormalize;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -37,6 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		Float16VectorTest.CosineVectorEntity.class,
 		Float16VectorTest.L1VectorEntity.class,
 		Float16VectorTest.L2VectorEntity.class
+})
+@ServiceRegistry(settings = {
+		// Qdrant normalizes the vectors that use the cosine metric, so let it retain the original data
+		@Setting(name = QdrantSettings.RETAIN_ORIGINAL_VECTORS, value = "true")
 })
 @SessionFactory
 @BootstrapServiceRegistry(
@@ -69,6 +77,28 @@ public class Float16VectorTest extends FloatVectorTest {
 		EventualConsistentTestHelper.awaitExisting( scope, CosineVectorEntity.class, 2L );
 		EventualConsistentTestHelper.awaitExisting( scope, L1VectorEntity.class, 2L );
 		EventualConsistentTestHelper.awaitExisting( scope, L2VectorEntity.class, 2L );
+	}
+
+	@Test
+	@Override
+	@RequiresDialectFeature(feature = DialectFeatureChecks.SupportsCosineDistance.class)
+	public void testCosineDistance(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			final float[] vector = new float[] { 1, 1, 1 };
+			final List<Tuple> results = em.createSelectionQuery(
+							"select e.id, cosine_distance(e.embedding, :vec) from CosineVectorEntity e order by 2",
+							Tuple.class
+					)
+					.setParameter( "vec", vector )
+					.getResultList();
+			assertEquals( 2, results.size() );
+			assertEquals( 2L, results.get( 0 ).get( 0 ) );
+			// Stores like Qdrant normalize vectors for the cosine metric, and the normalized values
+			// are not exactly representable with half precision, so allow for that rounding error
+			assertEquals( cosineDistance( V2, vector ), results.get( 0 ).get( 1, double.class ), 0.001D );
+			assertEquals( 1L, results.get( 1 ).get( 0 ) );
+			assertEquals( cosineDistance( V1, vector ), results.get( 1 ).get( 1, double.class ), 0.001D );
+		} );
 	}
 
 	@Test

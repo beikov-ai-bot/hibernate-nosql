@@ -1,0 +1,371 @@
+[[qdrant]]
+=== Qdrant
+
+Qdrant is a vector database that manages points consisting of an id, any number of named vectors and
+a schemaless JSON payload. The `hibernate-qdrant` artifact strives to support CRUD functionality, basic queries
+and common HQL/Criteria vector search queries, as well as hybrid search i.e. the combination of vector search with
+payload filters.
+
+The hibernate-qdrant module implements the JDBC driver API on top of the official Qdrant Java client `io.qdrant:client`,
+which talks to the gRPC API of Qdrant, and is tested against Qdrant 1.21.
+The driver class is `org.hibernate.qdrant.jdbc.internal.QdrantDriver`.
+The JDBC URL format is `jdbc:qdrant://<host>[:<port>][?queryParam1=value1[&queryParam2=value2]*]`,
+where the port is the gRPC port, which defaults to `6334`. It supports the following query parameters:
+
+* `secure` - `true` or `false` (default) indicating whether to use TLS to connect to the server
+* `apiKey` - the API key, as alternative to the JDBC password
+* `emptyArrayAsObject` - `true` (default) or `false` indicating whether to store an empty array as empty object, see <<qdrant-null-values>>
+
+The JDBC password is the API key. The JDBC user is not used.
+
+The short name `Qdrant` will automatically resolve to the dialect class `org.hibernate.qdrant.QdrantDialect` when
+configured for the `hibernate.dialect` configuration property, but note that the `QdrantDialect` will be automatically
+selected through the `DialectResolver` contract, unless `hibernate.boot.allow_jdbc_metadata_access` is set to `false`.
+
+==== Features and considerations
+
+===== Mapping
+
+An entity is mapped to a Qdrant collection and every entity instance to a point of that collection.
+The columns of an entity are mapped as follows:
+
+* The primary key column is mapped to the point id
+* Every vector column is mapped to a named vector with the column name as vector name
+* Every other column is mapped to a payload entry with the column name as key
+
+[source,java]
+----
+@Entity
+@Table(indexes = {
+    @Index(name = "Article_embedding", columnList = "embedding", options = "metric=cosine"),
+    @Index(name = "Article_rating", columnList = "rating")
+})
+public class Article {
+    @Id
+    Long id;
+    String title;
+    Integer rating;
+    String[] tags;
+    @JdbcTypeCode(SqlTypes.VECTOR)
+    @Array(length = 3)
+    float[] embedding;
+}
+----
+
+The id of a Qdrant point is either an unsigned 64-bit integer or a UUID, so the identifier of an entity must be
+an integer type like `Long`, or `UUID`. A mapping with an identifier of another type, like `String`, is rejected during boot,
+and storing a negative integer identifier fails.
+Qdrant can not generate identifiers, so only assigned identifiers and generators that produce the value in memory,
+like `@UuidGenerator`, are supported.
+
+An entity can have any number of vector columns, including none. The following dense vector types are supported:
+
+|===
+|Type code |Java type |Qdrant datatype
+
+|`SqlTypes.VECTOR`, `SqlTypes.VECTOR_FLOAT32`
+|`float[]`
+|`float32`
+
+|`SqlTypes.VECTOR_FLOAT16`
+|`float[]`
+|`float16`
+
+|`QdrantTypes.VECTOR_UINT8`
+|`byte[]`
+|`uint8`
+|===
+
+A `float16` vector stores every dimension as half-precision float, so the values that are read
+might slightly differ from the values that were stored.
+
+A `uint8` vector stores every dimension as an unsigned value from 0 to 255. The type code is specific to Qdrant
+and defined by `org.hibernate.qdrant.QdrantTypes`. Every byte of the `byte[]` is interpreted as unsigned value,
+so the value 255 is represented as `(byte) 255`, and `Byte.toUnsignedInt()` produces the value of a dimension.
+This is not suitable for vectors of signed values, for which `SqlTypes.VECTOR_INT8` is not supported.
+
+[source,java]
+----
+@JdbcTypeCode(QdrantTypes.VECTOR_UINT8)
+@Array(length = 3)
+byte[] embedding;
+----
+
+The number of dimensions of a vector column must be specified via `@Array(length = ...)`.
+
+A sparse vector is mapped as `SparseFloatVector` with the type code `SqlTypes.SPARSE_VECTOR_FLOAT32`
+and stored as a named sparse vector of the collection.
+
+[source,java]
+----
+@JdbcTypeCode(SqlTypes.SPARSE_VECTOR_FLOAT32)
+@Array(length = 30000)
+SparseFloatVector terms;
+----
+
+Qdrant does not store the number of dimensions of a sparse vector, so the length that is specified
+via `@Array(length = ...)` determines the size of the `SparseFloatVector` that is read.
+The metric of a sparse vector is always `ip`, so it can only be searched with `inner_product` and `negative_inner_product`,
+and an index that specifies a different metric for it is rejected. A search only finds the points whose sparse vector
+shares at least one dimension with the query vector.
+
+An entity instance that has `null` for a vector column is stored as a point without that vector,
+which a vector search on that vector does not find.
+
+A payload key is a path in Qdrant, so a mapping with a column name that contains `.`, `[` or `"`,
+or that starts with `#` or `$`, is rejected during boot.
+
+===== Schema generation support
+
+Schema generation creates and drops collections, along with the named vectors and the payload indexes of a collection.
+
+The distance metric of a vector is fixed when the collection is created. To specify the metric, declare an index
+on the vector column via the Jakarta Persistence `@Table(indexes)` annotation and provide the `metric` option
+e.g. `@Index(name = "Article_embedding", columnList = "embedding", options = "metric=l2")`.
+The supported values for `metric` are `cosine` (default), `l2`, `ip` and `l1`.
+
+An index on any other column creates a payload index for every column of the index, since Qdrant has no composite indexes.
+The type of the payload index is derived from the type of the column: `keyword`, `integer`, `float`, `bool`, `datetime` or `uuid`.
+Payload indexes are optional for filtering, but speed it up, and are required to order by a column.
+
+===== Vector and hybrid search
+
+Plain vector distance function usage in the select clause, order by clause and where clause is allowed and translated
+to a nearest neighbor query. The second argument of a distance function must be a parameter,
+and a query can only search a single vector.
+
+[source,java]
+----
+List<Article> articles = session.createSelectionQuery(
+        "from Article a where a.rating >= 3 and array_contains(a.tags, 'java') " +
+        "order by cosine_distance(a.embedding, :vec)", Article.class )
+    .setParameter( "vec", vector )
+    .setMaxResults( 10 )
+    .getResultList();
+----
+
+The distance function must match the metric of the vector column, otherwise the query fails.
+The metric is taken from the mapping, so the metric of the vector in Qdrant has to match the mapping,
+which is the case if the collection was created through schema generation. Qdrant computes distances
+with the metric that the vector was created with, so a mismatch would produce wrong distances.
+
+|===
+|Metric |Distance functions
+
+|`cosine`
+|`cosine_distance`
+
+|`l2`
+|`euclidean_distance`, `l2_distance`, `euclidean_squared_distance`
+
+|`ip`
+|`inner_product`, `negative_inner_product`
+
+|`l1`
+|`l1_distance`, `taxicab_distance`
+|===
+
+Ordering by distance is only supported in the natural order of the distance metric that means "closer".
+The `inner_product` natural order is descending, whereas all the other functions require ascending order.
+The results of a vector search are always ordered by distance.
+
+A restriction on the vector distance that is an upper bound in terms of the natural order is passed to Qdrant
+as score threshold. Any restriction on the vector distance is also applied by the driver on the results that Qdrant returns.
+A vector search without a limit requests all points of the collection that match the filter.
+In order to support that, the dialect analyzes the predicate and tries to hoist the vector distance filtering
+as a top-level predicate. Therefore, it's important to ensure the vector distance restriction can be hoisted
+i.e. the following is illegal `x = 1 or cosine_distance(...) < 1`.
+
+Beware that Qdrant only has 32-bit float precision for the vector distance and normalizes the float vectors
+that use the `cosine` metric when storing them, so reading such a vector produces the normalized vector
+instead of the vector that was stored. Vectors that use another metric, as well as `uint8` vectors, are stored as they are.
+
+To read such a vector as it was stored, set `hibernate.nosql.qdrant.retain_original_vectors` to `true`.
+The original data of every float vector column that uses the `cosine` metric is then additionally stored as payload entry,
+with the column name as key, and the vector column is read from that entry. Named vectors and payload entries
+are separate, so a point then has a vector and a payload entry of the same name.
+A vector search still uses the vector itself. The setting is `false` by default.
+
+Beware that this stores the data of such a vector twice. A point that was stored while the setting was not enabled,
+or by something other than this artifact, has no such payload entry, so its vector column is read as `null`.
+
+===== Payload filters
+
+The following predicates are translated to Qdrant filter conditions and can be combined with `and`, `or` and `not`:
+
+* `=`, `<>`, `is distinct from`, `is not distinct from`, `in` and `not in` for strings, numbers, booleans and the identifier
+* `is null` and `is not null`, see <<qdrant-null-values>>
+* `<`, `+<=+`, `>`, `>=` and `between` for numbers and timestamps
+* `array_contains`, `array_includes` and `array_intersects` for array columns
+* `like` for strings, with a pattern of the form `text`, `text%` or `%text%`
+
+A `like` pattern is translated to a keyword, prefix or substring match by the driver, since the pattern
+might only be known when the query is executed. Qdrant has no other kind of pattern matching,
+so a pattern with a wildcard at any other position fails, and so does a case-insensitive match.
+The pattern and the escape character must be literals or parameters.
+
+A negated Qdrant condition also matches the points that have no value for the payload key,
+so the dialect pushes a negation down to the conditions and requires a value where necessary.
+
+Integers are compared exactly. A range comparison is done with 64-bit float precision though,
+so it is imprecise for integers beyond 2^53^.
+
+===== Ordering
+
+Apart from the vector distance, a query can be ordered by a single column that has a payload index
+which supports range conditions i.e. a numeric or timestamp column. Qdrant rejects ordering by any other column.
+Points that have no value for the column are not part of the result of such a query.
+A query without an `order by` clause returns the points in the order of their ids.
+
+===== Data type transformation
+
+The Qdrant payload supports strings, booleans, 64-bit integers, 64-bit floats and arrays of these types.
+Other types are transformed by the driver:
+
+* Temporal values are stored as ISO-8601 instant strings
+* Binary values are stored as hex encoded strings
+* UUIDs, enums and other types without a native representation are stored as strings
+
+[[qdrant-null-values]]
+===== Null values
+
+Qdrant removes a payload entry when it is set to `null`, so a `null` value is represented through the absence
+of the payload entry, and `is null` is translated to the `is_empty` condition of Qdrant.
+
+That condition also matches an empty array, and Qdrant has no condition that tells an empty array from an absent entry.
+The driver therefore stores an empty array as empty object i.e. `{}` and reads an empty object as empty array,
+so that `is null` and `is not null` produce the correct result for an array column.
+Beware of the following consequences:
+
+* A point that was stored by something other than this driver, or with this behavior disabled, can have an actual empty array,
+which is read as empty array, but treated like `null` in a predicate
+* A payload entry that is an empty object is read as empty array
+* Other clients see an empty object instead of an empty array
+
+This can be disabled through the `emptyArrayAsObject` parameter of the JDBC URL.
+An empty array is then stored as it is, and can't be told from `null` in a predicate.
+
+A comparison with `null` through any other operator, like `=` or `<>`, never matches a point.
+The same is true for `not in` with a list that contains `null`, whereas `in` ignores a `null` in the list.
+`is distinct from` and `is not distinct from` can compare a column with `null`, also when `null` is bound for a parameter.
+
+==== Limitations
+
+===== Transaction support
+
+Qdrant does **NOT** support transactions, so better ensure that every interaction that you do with your database
+through Hibernate ORM APIs is idempotent. Every write waits until Qdrant has applied it.
+
+===== Insert
+
+An insert uses the insert-only mode of the Qdrant upsert operation, which silently ignores a point with an id
+that already exists, so a unique constraint violation is not detected.
+The number of given points is reported as inserted, regardless of whether points were ignored.
+
+===== Update and delete
+
+Qdrant can apply an update or a delete to all points that match a filter, but does not report how many points were affected,
+and an update can consist of multiple operations, which must apply to the same points.
+So the driver first selects the ids of the points that match and then executes the statement for these ids, in batches.
+It reports the number of points that were selected, but the two steps are not atomic.
+This is also the case for a delete by id, so the removal of an entity that was deleted in the meantime is detected.
+Beware that the ids of all matching points are transferred to the client.
+
+The update of a single entity does not select the id first. Qdrant rejects the update of a point that does not exist,
+which is reported as no affected point, so a stale state is detected. The same applies to a point that is deleted
+while an update statement is executed, which is then not reported as affected.
+
+Since the reported number of affected points can't be relied on in the face of concurrent changes,
+optimistic locking with `@Version` is not supported.
+
+===== Upsert
+
+`StatelessSession.upsert()` is translated to the upsert operation of Qdrant, which replaces the whole point.
+Qdrant does not report whether a point was created or updated, so the number of given points is reported as affected.
+
+===== Native query support
+
+Qdrant does **NOT** have a native query language. Therefore, the native queries that are passed to the JDBC layer are
+the JSON serialized form of an `org.hibernate.qdrant.jdbc.QdrantStatementDefinition`, which has an implementation
+per kind of statement e.g. `QdrantGet`, `QdrantQuery` or `QdrantUpsert`. Parsing and serialization is done
+with `org.hibernate.qdrant.jdbc.QdrantJsonHelper`, which you can use to construct custom native queries.
+The values of a statement are modeled as `QdrantValue` e.g. `QdrantStringValue` or `QdrantParameterValue`.
+
+The fields and the records of a statement refer to the id of a point through the reserved name `#id`,
+regardless of the name of the column that is mapped to it, and to a named vector through the prefix `#vector:`
+followed by the name of the vector e.g. `#vector:embedding`. Every other name refers to a payload entry,
+so `embedding` is the payload entry of that name, even if there is a named vector of the same name.
+
+The `fields` of a query are a JSON object with a member per column of the result, in the order of the columns.
+The name of a member is the label of the column and the value is the field to return,
+where an empty string means that the label is the name of the field.
+Using the names of the mapped columns as labels allows to map a native query to an entity,
+and the same field can be returned under multiple labels.
+
+[source,json]
+----
+{
+  "type": "GET",
+  "collection": "Article",
+  "fields": { "id": "#id", "title": "", "embedding": "#vector:embedding" }
+}
+----
+
+A query without `fields` returns everything, labeled with the names of the fields.
+The distance function of a native `QdrantQuery` is not checked against the metric of the vector.
+
+The `where` filter of a statement is JSON in the filter syntax of the Qdrant REST API, in which an operand can be
+a parameter marker of the form `{"$p": 0}`, where the number is the zero-based index of the parameter.
+The driver replaces the markers with the bound values and converts the filter as follows:
+
+* A `match` or `range` condition with `null` as operand matches no point.
+* A `match` with a number that is not an integer, which Qdrant does not accept, is a `range` that only consists of the number.
+* A `range` condition with strings as bounds is a datetime range.
+* `match` additionally supports
+** `not_any` with an array, which is the negation of `any`. As opposed to `except`, which matches the points that have
+a value other than the given ones, it also matches the points that have no value, and does not match an array that contains one of the values.
+** `all` and `not_all` with an array, to match values that contain all elements, or not all elements, of the array.
+** `like` and `not_like` with a pattern and an optional `escape` character.
+
+Every condition of Qdrant has the meaning that it has in Qdrant. In particular, a `match` with an integer
+only matches integer payload values, not floating point values. The additional `not_any`, `all` and `not_all`
+match both. For a column that holds floating point or decimal values, a HQL equality predicate is therefore
+translated to a `range` that only consists of the value.
+
+The filter clauses `must`, `should`, `must_not` and `min_should` and the following conditions are supported:
+`match`, `range`, `values_count`, `geo_bounding_box`, `geo_radius`, `geo_polygon`, `is_empty`, `is_null`,
+`has_id`, `has_vector`, `nested` and `slice`. Other conditions are rejected.
+
+===== Limited query support
+
+Qdrant lacks many basic querying features. The following is a non-exhaustive list of HQL/Criteria features that **DON'T** work
+
+* CTEs (`with` clause)
+* Select statements in `from` clause
+* Set operations (`union`, `except`, `intersect`)
+* Insert-Select statements
+* Select statement with `distinct` clause
+* `select` clause with anything but path or vector distance items, or `count(*)` as only item
+* Joins
+* Subqueries
+* `group by` and `having` clause
+* `order by` clause with anything but a single indexed column or the natural vector distance order
+* Range comparisons for strings
+* `like` with patterns other than `text`, `text%` and `%text%`, and `ilike`
+* Telling an empty array from a `null` array in a predicate, if `emptyArrayAsObject` is disabled
+* Anything involving SQL fragments e.g. `@ColumnTransformer`, `@Formula`, `@JoinFormula`, `@GeneratedColumn`, `@Filter`, `@FilterJoinTable`, `@SQLRestriction`, `@SQLJoinTableRestriction`, `@SQLOrder`
+* Anything involving SQL statements e.g. `@NamedNativeQuery`, `@SQLSelect`, `SQLDelete`, `@SQLInsert`, `@SQLUpdate`
+* Join tables and collection tables i.e. `@ManyToMany`, `@JoinTable` and `@ElementCollection`
+* `@Inheritance(strategy = JOINED)` and polymorphic queries with `@Inheritance(strategy = TABLE_PER_CLASS)`
+* `String` identifiers, composite identifiers, identity columns, sequences and table generators
+* Locking (optimistic and pessimistic) as well as `@Version`
+* Vector types other than dense `float32`, `float16` and `uint8` vectors and sparse `float32` vectors, like signed `int8` and binary vectors
+* The `idf` modifier and index options of sparse vectors
+* No or multiple `from` clause items
+* Most functions, except
+** `array`
+** `array_list`
+** `array_contains`
+** `array_includes`
+** `array_intersects`
+** `cosine_distance`, `euclidean_distance`, `l2_distance`, `euclidean_squared_distance`, `l1_distance`, `taxicab_distance`, `inner_product` and `negative_inner_product`

@@ -3,6 +3,7 @@ package org.hibernate.nosql.testing;
 import org.hibernate.chroma.ChromaDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.milvus.MilvusDialect;
+import org.hibernate.qdrant.QdrantDialect;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
 import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 
@@ -25,7 +26,8 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus only supports float/double
 			// Chroma only supports 64-bit integer and floating point numbers
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			// Qdrant only supports 64-bit integer and floating point numbers
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -33,7 +35,8 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus and Chroma only support a single primary key
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			// Qdrant only supports a single integer or UUID as id of a point
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -41,7 +44,8 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus and Chroma do not support joins
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			// Qdrant does not support joins
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -59,7 +63,8 @@ public final class BasicDialectFeatureChecks {
 			// Milvus does not support joins, but MilvusMetadataContributor takes care of making fetches of collection
 			// parts through separate selects. This expects that the MilvusSettings#JOIN_TABLE_COMPATIBILITY is true.
 			// Chroma does not support join tables or collection tables at all
-			return !(dialect instanceof ChromaDialect);
+			// Qdrant does not support join tables or collection tables at all
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -68,7 +73,8 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Chroma does not support collection tables, since it can only filter by the id of a record
 			// and has no means to model the composite key of a collection table
-			return !(dialect instanceof ChromaDialect);
+			// Qdrant has no means to model the composite key of a collection table
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -93,7 +99,8 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus does not allow a predicate in the UPSERT statement
 			// Chroma does not report whether an update affected a record
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			// Qdrant does not report whether an update with a filter affected a point
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -102,7 +109,8 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus does not allow selection of anything but columns
 			// Chroma only allows selecting columns and the distance of a vector search
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect);
+			// Qdrant only allows selecting columns and the distance of a vector search
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
 		}
 	}
 
@@ -126,7 +134,24 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Milvus has no case-insensitive pattern matching and can't apply functions to a column
-			return !(dialect instanceof MilvusDialect);
+			// Qdrant has no case-insensitive pattern matching
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof QdrantDialect);
+		}
+	}
+
+	public static class SupportsStringPrimaryKey implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// The id of a Qdrant point is either an unsigned 64-bit integer or a UUID
+			return !(dialect instanceof QdrantDialect);
+		}
+	}
+
+	public static class SupportsArbitraryLikePatterns implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Qdrant only supports matching a whole string, a prefix or a substring
+			return !(dialect instanceof QdrantDialect);
 		}
 	}
 

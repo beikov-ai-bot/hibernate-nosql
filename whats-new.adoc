@@ -17,3 +17,9 @@ IMPORTANT: If migrating from earlier versions, be sure to also check out the lin
 The new `hibernate-chroma` module provides a JDBC driver and a dialect for the https://www.trychroma.com/[Chroma] vector store.
 It supports CRUD operations, basic queries, vector search and hybrid search i.e. the combination of vector search
 with metadata or full-text filters. See the link:{userGuideBase}#chroma[User Guide] for details.
+
+== Qdrant support
+
+The new `hibernate-qdrant` module provides a JDBC driver and a dialect for the https://qdrant.tech/[Qdrant] vector database.
+It supports CRUD operations, basic queries, vector search on named vectors and hybrid search i.e. the combination
+of vector search with payload filters. See the link:{userGuideBase}#qdrant[User Guide] for details.

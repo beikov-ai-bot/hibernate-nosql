@@ -10,6 +10,7 @@ ext {
             'hibernate-chroma',
             'hibernate-milvus',
             'hibernate-neo4j',
+            'hibernate-qdrant',
             'hibernate-nosql-core'
     ]
 }

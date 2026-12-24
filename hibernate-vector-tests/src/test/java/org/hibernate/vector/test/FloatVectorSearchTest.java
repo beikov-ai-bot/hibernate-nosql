@@ -21,6 +21,9 @@ import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
 import org.hibernate.testing.orm.junit.DialectFeatureChecks;
 import org.hibernate.testing.orm.junit.DomainModel;
 import org.hibernate.testing.orm.junit.RequiresDialectFeature;
+import org.hibernate.qdrant.QdrantSettings;
+import org.hibernate.testing.orm.junit.ServiceRegistry;
+import org.hibernate.testing.orm.junit.Setting;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.SessionFactoryScope;
 import org.hibernate.testing.orm.junit.SkipForDialect;
@@ -39,6 +42,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Tests the combination of a vector search with restrictions and limits, also known as hybrid search.
  */
 @DomainModel(annotatedClasses = FloatVectorSearchTest.CosineVectorEntity.class)
+@ServiceRegistry(settings = {
+		// Qdrant normalizes the vectors that use the cosine metric, so let it retain the original data
+		@Setting(name = QdrantSettings.RETAIN_ORIGINAL_VECTORS, value = "true")
+})
 @SessionFactory
 @BootstrapServiceRegistry(
 		javaServices = @BootstrapServiceRegistry.JavaService(

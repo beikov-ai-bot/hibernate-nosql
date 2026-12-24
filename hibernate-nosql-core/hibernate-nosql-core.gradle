@@ -17,11 +17,13 @@ dependencies {
     implementation libs.hibernate.byteBuddy
 
     testImplementation libs.hibernate.testing
+    testImplementation project(':hibernate-nosql-testing')
     testImplementation libs.hibernate.models.jandex
 //    testImplementation project( path: ':hibernate-core', configuration: 'tests' )
 
     testCompileOnly project(':hibernate-chroma')
     testCompileOnly project(':hibernate-milvus')
+    testCompileOnly project(':hibernate-qdrant')
 
     if ( db.startsWith( 'neo4j' ) ) {
         testRuntimeOnly project(':hibernate-neo4j')
@@ -31,6 +33,9 @@ dependencies {
     }
     else if ( db.startsWith( 'chroma' ) ) {
         testRuntimeOnly project(':hibernate-chroma')
+    }
+    else if ( db.startsWith( 'qdrant' ) ) {
+        testRuntimeOnly project(':hibernate-qdrant')
     }
 }
 

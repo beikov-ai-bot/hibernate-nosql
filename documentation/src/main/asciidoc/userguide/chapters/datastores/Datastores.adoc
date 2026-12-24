@@ -6,3 +6,5 @@ include::Chroma.adoc[]
 include::Milvus.adoc[]
 
 include::Neo4j.adoc[]
+
+include::Qdrant.adoc[]
