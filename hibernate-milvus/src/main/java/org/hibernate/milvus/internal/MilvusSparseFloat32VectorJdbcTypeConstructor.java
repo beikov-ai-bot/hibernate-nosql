@@ -4,6 +4,7 @@
  */
 package org.hibernate.milvus.internal;
 
+import org.hibernate.MappingException;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.mapping.Column;
 import org.hibernate.tool.schema.extract.spi.ColumnTypeInformation;
@@ -21,9 +22,15 @@ public class MilvusSparseFloat32VectorJdbcTypeConstructor implements JdbcTypeCon
 			JdbcType elementType,
 			ColumnTypeInformation columnTypeInformation) {
 		final Column column = (Column) columnTypeInformation;
+		final Integer size = column.getArrayLength();
+		if ( size == null ) {
+			throw new MappingException( "The sparse vector column [" + column.getName()
+					+ "] has no length. Milvus does not store the number of dimensions of a sparse vector,"
+					+ " so specify it via @Array(length = ...)" );
+		}
 		return new MilvusSparseFloat32VectorJdbcType(
 				typeConfiguration.getJdbcTypeRegistry().getDescriptor( SqlTypes.FLOAT ),
-				column.getArrayLength()
+				size
 		);
 	}
 
