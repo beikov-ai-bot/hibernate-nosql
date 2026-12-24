@@ -10,6 +10,8 @@ elif [ "$RDBMS" == 'chroma' ]; then
   bash $DIR/../db.sh chroma
 elif [ "$RDBMS" == 'qdrant' ]; then
   bash $DIR/../db.sh qdrant
+elif [ "$RDBMS" == 'weaviate' ]; then
+  bash $DIR/../db.sh weaviate
 elif [ "$RDBMS" == 'milvus_2_6' ]; then
   bash $DIR/../db.sh milvus_2_6
 elif [ "$RDBMS" == 'milvus_3_0' ]; then

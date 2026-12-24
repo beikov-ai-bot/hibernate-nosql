@@ -171,6 +171,17 @@ qdrant_1_21() {
 
 ###############################################################################
 
+weaviate() {
+  weaviate_1_41
+}
+
+weaviate_1_41() {
+    compose_down "weaviate"
+    compose_up "latest/weaviate/docker-compose.yaml"
+}
+
+###############################################################################
+
 neo4j() {
   neo4j_2026_6
 }
@@ -212,6 +223,8 @@ if [ -z ${1} ]; then
     echo -e "\tmilvus_2_6"
     echo -e "\tqdrant"
     echo -e "\tqdrant_1_21"
+    echo -e "\tweaviate"
+    echo -e "\tweaviate_1_41"
     echo -e "\tneo4j"
     echo -e "\tneo4j_2026_6"
     echo -e "\tneo4j_5_26"

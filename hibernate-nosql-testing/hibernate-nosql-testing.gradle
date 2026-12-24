@@ -13,6 +13,7 @@ dependencies {
     implementation project( ':hibernate-chroma' )
     implementation project( ':hibernate-milvus' )
     implementation project( ':hibernate-qdrant' )
+    implementation project( ':hibernate-weaviate' )
     implementation project( ':hibernate-neo4j' )
     implementation libs.hibernate.testing
     implementation libs.hibernate.vector

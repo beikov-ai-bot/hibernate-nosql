@@ -23,3 +23,9 @@ with metadata or full-text filters. See the link:{userGuideBase}#chroma[User Gui
 The new `hibernate-qdrant` module provides a JDBC driver and a dialect for the https://qdrant.tech/[Qdrant] vector database.
 It supports CRUD operations, basic queries, vector search on named vectors and hybrid search i.e. the combination
 of vector search with payload filters. See the link:{userGuideBase}#qdrant[User Guide] for details.
+
+== Weaviate support
+
+The new `hibernate-weaviate` module provides a JDBC driver and a dialect for the https://weaviate.io/[Weaviate] vector database.
+It supports CRUD operations, basic queries, vector search on named vectors and hybrid search i.e. the combination
+of vector search with property filters. See the link:{userGuideBase}#weaviate[User Guide] for details.

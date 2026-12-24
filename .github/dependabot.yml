@@ -75,6 +75,7 @@ updates:
           - "org.neo4j:neo4j-jdbc-full-bundle"
           - "io.milvus:milvus-sdk-java"
           - "io.qdrant:client"
+          - "io.weaviate:client6"
           # Other test dependencies
           - "org.apache.groovy:groovy-jsr223" # used for scripting maven plugin
           - "org.apache.commons:commons-lang3" # used in hibernate-search-util-common tests
@@ -160,6 +161,7 @@ updates:
       - "/docker-compose/latest/milvus"
       - "/docker-compose/latest/neo4j"
       - "/docker-compose/latest/qdrant"
+      - "/docker-compose/latest/weaviate"
     schedule:
       interval: monthly
     groups:

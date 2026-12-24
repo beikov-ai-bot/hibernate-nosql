@@ -10,6 +10,8 @@ elif [ "$RDBMS" == "chroma" ]; then
   goal="-Pdb=chroma"
 elif [ "$RDBMS" == "qdrant" ]; then
   goal="-Pdb=qdrant"
+elif [ "$RDBMS" == "weaviate" ]; then
+  goal="-Pdb=weaviate"
 elif [ "$RDBMS" == "milvus_2_6" ]; then
   goal="-Pdb=milvus -PdbVersion=2.6"
 elif [ "$RDBMS" == "milvus_3_0" ]; then

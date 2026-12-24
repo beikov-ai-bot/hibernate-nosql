@@ -121,18 +121,21 @@ dependencies {
 	reportAggregation project( ':hibernate-milvus' )
 	reportAggregation project( ':hibernate-neo4j' )
 	reportAggregation project( ':hibernate-qdrant' )
+	reportAggregation project( ':hibernate-weaviate' )
 	reportAggregation project( ':hibernate-nosql-core' )
 
 	javadocSources project( path: ':hibernate-chroma', configuration: 'javadocSources' )
 	javadocSources project( path: ':hibernate-milvus', configuration: 'javadocSources' )
 	javadocSources project( path: ':hibernate-neo4j', configuration: 'javadocSources' )
 	javadocSources project( path: ':hibernate-qdrant', configuration: 'javadocSources' )
+	javadocSources project( path: ':hibernate-weaviate', configuration: 'javadocSources' )
 	javadocSources project( path: ':hibernate-nosql-core', configuration: 'javadocSources' )
 
     dialectReportSources project( ':hibernate-chroma' )
     dialectReportSources project( ':hibernate-milvus' )
     dialectReportSources project( ':hibernate-neo4j' )
     dialectReportSources project( ':hibernate-qdrant' )
+    dialectReportSources project( ':hibernate-weaviate' )
 
 	javadocClasspath libs.loggingAnnotations
 	javadocClasspath libs.jakarta.annotation
@@ -141,6 +144,7 @@ dependencies {
 	javadocClasspath project( ':hibernate-milvus' )
 	javadocClasspath project( ':hibernate-neo4j' )
 	javadocClasspath project( ':hibernate-qdrant' )
+	javadocClasspath project( ':hibernate-weaviate' )
 	javadocClasspath project( ':hibernate-nosql-core' )
 }
 

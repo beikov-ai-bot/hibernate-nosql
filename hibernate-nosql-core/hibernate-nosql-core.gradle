@@ -24,6 +24,7 @@ dependencies {
     testCompileOnly project(':hibernate-chroma')
     testCompileOnly project(':hibernate-milvus')
     testCompileOnly project(':hibernate-qdrant')
+    testCompileOnly project(':hibernate-weaviate')
 
     if ( db.startsWith( 'neo4j' ) ) {
         testRuntimeOnly project(':hibernate-neo4j')
@@ -36,6 +37,9 @@ dependencies {
     }
     else if ( db.startsWith( 'qdrant' ) ) {
         testRuntimeOnly project(':hibernate-qdrant')
+    }
+    else if ( db.startsWith( 'weaviate' ) ) {
+        testRuntimeOnly project(':hibernate-weaviate')
     }
 }
 

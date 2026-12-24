@@ -14,6 +14,7 @@ import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
 import org.hibernate.milvus.MilvusDialect;
 import org.hibernate.qdrant.QdrantDialect;
+import org.hibernate.weaviate.WeaviateDialect;
 
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +70,9 @@ public class IndexAdditionalMappingContributor implements AdditionalMappingContr
 		}
 		else if ( dialect instanceof QdrantDialect ) {
 			return List.of( "ip", "cosine", "l2", "l1" );
+		}
+		else if ( dialect instanceof WeaviateDialect ) {
+			return List.of( "ip", "cosine", "l2", "l1", "hamming" );
 		}
 		return List.of();
 	}

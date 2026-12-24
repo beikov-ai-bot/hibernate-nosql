@@ -11,6 +11,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.MappedSuperclass;
 import jakarta.persistence.Temporal;
 import jakarta.persistence.TemporalType;
+import org.hibernate.nosql.testing.DialectTestValues;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.engine.jdbc.proxy.BlobProxy;
 import org.hibernate.engine.jdbc.proxy.ClobProxy;
@@ -517,7 +518,7 @@ public abstract class MappedSuperclassOfBasicCollections<ID> {
 		setTheBytes( List.of( Byte.MIN_VALUE ) );
 		setTheShorts( List.of( Short.MIN_VALUE ) );
 		setTheIntegers( List.of( Integer.MIN_VALUE ) );
-		setTheLongs( List.of( Long.MIN_VALUE ) );
+		setTheLongs( List.of( DialectTestValues.minLong() ) );
 		setTheFloats( List.of( Float.MIN_VALUE ) );
 		setTheDoubles( List.of( Double.MIN_VALUE ) );
 		setTheBooleans( List.of( false ) );
@@ -552,7 +553,7 @@ public abstract class MappedSuperclassOfBasicCollections<ID> {
 			throw new RuntimeException( e );
 		}
 		setTheClobs( List.of( ClobProxy.generateProxy( "" ) ) );
-		setTheBlobs( List.of( BlobProxy.generateProxy( new byte[0] ) ) );
+		setTheBlobs( List.of( BlobProxy.generateProxy( DialectTestValues.minBytes() ) ) );
 //		setTheByteArrays( List.of( new byte[0] ) );
 	}
 
@@ -560,7 +561,7 @@ public abstract class MappedSuperclassOfBasicCollections<ID> {
 		setTheBytes( List.of( Byte.MAX_VALUE ) );
 		setTheShorts( List.of( Short.MAX_VALUE ) );
 		setTheIntegers( List.of( Integer.MAX_VALUE ) );
-		setTheLongs( List.of( Long.MAX_VALUE ) );
+		setTheLongs( List.of( DialectTestValues.maxLong() ) );
 		setTheFloats( List.of( Float.MAX_VALUE ) );
 		setTheDoubles( List.of( Double.MAX_VALUE ) );
 		setTheBooleans( List.of( true ) );

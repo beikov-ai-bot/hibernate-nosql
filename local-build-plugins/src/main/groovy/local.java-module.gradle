@@ -85,6 +85,10 @@ dependencies {
         testRuntimeOnly libs.jdbc.qdrant
         testRuntimeOnly project(":hibernate-qdrant")
     }
+    else if ( db.startsWith( 'weaviate' ) ) {
+        testRuntimeOnly libs.jdbc.weaviate
+        testRuntimeOnly project(":hibernate-weaviate")
+    }
     else if ( db.startsWith( 'neo4j' ) ) {
         testRuntimeOnly libs.jdbc.neo4j
         testRuntimeOnly project(":hibernate-neo4j")

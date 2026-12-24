@@ -1,0 +1,430 @@
+[[weaviate]]
+=== Weaviate
+
+Weaviate is a vector database that manages objects consisting of a UUID, typed properties and any number of named vectors,
+organized in collections with a schema. The `hibernate-weaviate` artifact strives to support CRUD functionality, basic queries
+and common HQL/Criteria vector search queries, as well as hybrid search i.e. the combination of vector search with
+property filters.
+
+The hibernate-weaviate module implements the JDBC driver API on top of the official Weaviate Java client `io.weaviate:client6`,
+which talks to both the REST API and the gRPC API of Weaviate, and is tested against Weaviate 1.41.
+The driver class is `org.hibernate.weaviate.jdbc.internal.WeaviateDriver`.
+The JDBC URL format is `jdbc:weaviate://<host>[:<port>][?queryParam1=value1[&queryParam2=value2]*]`,
+where the port is the port of the REST API, which defaults to `8080`. It supports the following query parameters:
+
+* `grpcHost` - the host of the gRPC API, which defaults to the host of the URL
+* `grpcPort` - the port of the gRPC API, which defaults to `50051`
+* `secure` - `true` or `false` (default) indicating whether to use TLS to connect to the server, in which case both ports default to `443`
+* `forceInsertBatch` - `true` or `false` (default) indicating whether to also send the inserts of entities with an assigned identifier as batch request, see <<weaviate-insert>>
+
+These parameters can also be passed as connection properties e.g. `hibernate.connection.forceInsertBatch`.
+
+The JDBC password is the API key, which can not be passed through the URL. The JDBC user is not used.
+
+The short name `Weaviate` will automatically resolve to the dialect class `org.hibernate.weaviate.WeaviateDialect` when
+configured for the `hibernate.dialect` configuration property, but note that the `WeaviateDialect` will be automatically
+selected through the `DialectResolver` contract, unless `hibernate.boot.allow_jdbc_metadata_access` is set to `false`.
+
+==== Features and considerations
+
+===== Mapping
+
+An entity is mapped to a Weaviate collection and every entity instance to an object of that collection.
+The columns of an entity are mapped as follows:
+
+* The primary key column is mapped to the UUID of the object
+* Every vector column is mapped to a named vector with the column name as vector name
+* Every other column is mapped to a property with the column name as property name
+
+[source,java]
+----
+@Entity
+@Table(indexes = {
+    @Index(name = "Article_embedding", columnList = "embedding", options = "metric=cosine"),
+    @Index(name = "Article_rating", columnList = "rating")
+})
+public class Article {
+    @Id
+    Long id;
+    String title;
+    Integer rating;
+    String[] tags;
+    @JdbcTypeCode(SqlTypes.VECTOR)
+    @Array(length = 3)
+    float[] embedding;
+}
+----
+
+The id of a Weaviate object is a UUID, so the identifier of an entity must be a `UUID` or an integer type like `Long`.
+An integer identifier is represented by the lower 64 bits of a UUID whose upper 64 bits are zero.
+The sign bit of the integer is flipped, so that the order of the UUIDs, which is what Weaviate compares and orders by,
+is the order of the integers, also for negative ones e.g. the identifier `42` is the UUID
+`00000000-0000-0000-8000-00000000002a` and `-1` is `00000000-0000-0000-7fff-ffffffffffff`.
+A mapping with an identifier of another type, like `String`, is rejected during boot.
+Weaviate can not generate identifiers that Hibernate ORM could obtain, so only assigned identifiers and generators
+that produce the value in memory, like `@UuidGenerator`, are supported.
+
+An entity can have any number of vector columns, including none. A vector column must be a `float[]` with the type code
+`SqlTypes.VECTOR` or `SqlTypes.VECTOR_FLOAT32`, since Weaviate stores every dimension as 32-bit float.
+The vectors are provided by the application, so no vectorizer is configured for the collection.
+An entity instance that has `null` for a vector column is stored as an object without that vector,
+which a vector search on that vector does not find.
+
+Weaviate capitalizes the first letter of a collection name and lowercases the first letter of a property name,
+so the table `article` is the collection `Article` and the column `Title` is the property `title`.
+A name can only consist of letters, digits and underscores, and Weaviate reserves the property names `id`, `_id`
+and `_additional`. A mapping with a column name that violates this is rejected during boot.
+The primary key column can have any valid name, including `id`, since it is not stored as property.
+
+===== Schema generation support
+
+Schema generation creates and drops collections, along with the properties and the named vectors of a collection.
+The data type of a property is derived from the type of the column, see <<weaviate-data-types>>.
+A collection is created with the `indexNullState` option of the inverted index, which the null predicates require,
+see <<weaviate-null-values>>. A text property uses the `field` tokenization and is not indexed for keyword search,
+so that a comparison applies to the whole text.
+
+The distance metric of a vector is fixed when the collection is created. To specify the metric, declare an index
+on the vector column via the Jakarta Persistence `@Table(indexes)` annotation and provide the `metric` option
+e.g. `@Index(name = "Article_embedding", columnList = "embedding", options = "metric=l2")`.
+The supported values for `metric` are `cosine` (default), `l2`, `ip`, `l1` and `hamming`. Every vector uses a HNSW index.
+
+Weaviate indexes every property for filtering. An index on an integer, floating point or temporal column
+additionally enables the `indexRangeFilters` option for every such column of the index, which speeds up range comparisons.
+
+===== Vector and hybrid search
+
+Plain vector distance function usage in the select clause, order by clause and where clause is allowed and translated
+to a `nearVector` query. The second argument of a distance function must be a parameter,
+and a query can only search a single vector.
+
+[source,java]
+----
+List<Article> articles = session.createSelectionQuery(
+        "from Article a where a.rating >= 3 and array_contains(a.tags, 'java') " +
+        "order by cosine_distance(a.embedding, :vec)", Article.class )
+    .setParameter( "vec", vector )
+    .setMaxResults( 10 )
+    .getResultList();
+----
+
+The distance function must match the metric of the vector column, otherwise the query fails.
+The metric is taken from the mapping, so the metric of the vector in Weaviate has to match the mapping,
+which is the case if the collection was created through schema generation. Weaviate computes distances
+with the metric that the vector was created with, so a mismatch would produce wrong distances.
+
+|===
+|Metric |Distance functions
+
+|`cosine`
+|`cosine_distance`
+
+|`l2`
+|`euclidean_distance`, `l2_distance`, `euclidean_squared_distance`
+
+|`ip`
+|`inner_product`, `negative_inner_product`
+
+|`l1`
+|`l1_distance`, `taxicab_distance`
+
+|`hamming`
+|`hamming_distance`
+|===
+
+The `hamming` metric of Weaviate counts the dimensions of two float vectors that differ.
+
+Ordering by distance is only supported in the natural order of the distance metric that means "closer".
+The `inner_product` natural order is descending, whereas all the other functions require ascending order.
+The results of a vector search are always ordered by distance.
+
+A restriction on the vector distance that is an upper bound in terms of the natural order is passed to Weaviate
+as maximum distance. Any restriction on the vector distance is also applied by the driver on the results that Weaviate returns.
+In order to support that, the dialect analyzes the predicate and tries to hoist the vector distance filtering
+as a top-level predicate. Therefore, it's important to ensure the vector distance restriction can be hoisted
+i.e. the following is illegal `x = 1 or cosine_distance(...) < 1`.
+
+A vector search without a limit, or with a restriction on the vector distance that is not such an upper bound,
+requests all objects of the collection that match the filter, which the driver counts first.
+Beware that Weaviate rejects a query that requests more objects than its `QUERY_MAXIMUM_RESULTS` setting allows,
+which is 10000 by default.
+
+Weaviate only has 32-bit float precision for the vector distance. A vector is stored as it is,
+also if it uses the `cosine` metric.
+
+===== Property filters
+
+The following predicates are translated to Weaviate `where` filters and can be combined with `and`, `or` and `not`:
+
+* `=`, `<>`, `is distinct from`, `is not distinct from`, `in` and `not in` for strings, numbers, booleans, timestamps, UUIDs and the identifier
+* `<`, `+<=+`, `>`, `>=` and `between` for strings, numbers, timestamps, UUIDs and the identifier
+* `is null` and `is not null`, see <<weaviate-null-values>>
+* `array_contains`, `array_includes` and `array_intersects` for array columns
+* `like` for strings
+
+A comparison of strings is case-sensitive and applies to the whole string.
+
+Beware that Weaviate ignores leading and trailing whitespace, which includes line breaks, when it filters by a text:
+it trims both the text of the property and the value that it is compared with. So `title = 'a'` also matches
+the texts `' a'` and `"a\n"`, and a text that only consists of whitespace is matched like the empty text.
+This applies to all predicates on strings, including `like`, the range predicates, and the elements of a string array
+in the array functions. Whitespace within a text is significant. The text itself is stored and returned as is,
+and ordering by a text column uses the stored text.
+
+A `like` pattern is translated to a pattern of Weaviate by the driver, since the pattern might only be known
+when the query is executed. The pattern and the escape character must be literals or parameters.
+Beware of the following differences to SQL:
+
+* Weaviate has no means to match its own wildcard characters `*` and `?` literally, so a pattern that contains them fails
+* The wildcards of Weaviate do not match a line break, so `like 'a%'` does not match a text
+with a line break after the `a`. A pattern that only consists of `%` matches every text though
+* Since leading and trailing whitespace is ignored, a wildcard can't match it either,
+so `like 'a_'` does not match the text `'a '`
+* There is no case-insensitive match i.e. `ilike`
+
+A negated Weaviate condition also matches the objects that have no value for the property,
+so the dialect pushes a negation down to the conditions and requires a value where necessary.
+
+Binary data and vectors can't be used in a predicate, except for `is null` and `is not null` on binary data.
+
+===== Ordering
+
+Apart from the vector distance, a query can be ordered by any number of columns, including the identifier,
+but not by vector or binary columns. Weaviate sorts the objects that have no value for a column first in ascending
+and last in descending order. This matches the default and can't be changed, so `nulls last` for ascending
+and `nulls first` for descending order fail.
+A query without an `order by` clause returns the objects in the order of their UUIDs.
+
+The driver fetches the result of a query without an `order by` clause page by page, so it can be of any size.
+A query that is ordered by columns relies on the offset of Weaviate though,
+for which the sum of offset and limit can't exceed the `QUERY_MAXIMUM_RESULTS` setting of Weaviate, which is 10000 by default.
+
+[[weaviate-data-types]]
+===== Data type transformation
+
+The columns are mapped to the following data types of Weaviate:
+
+|===
+|Java type |Weaviate data type
+
+|`String`, `char`, enums and other types without a native representation
+|`text`
+
+|`byte`, `short`, `int`, `long`
+|`int`
+
+|`float`, `double`, `BigDecimal`, `BigInteger`
+|`number`
+
+|`boolean`
+|`boolean`
+
+|`java.time` and `java.util` temporal types
+|`date`
+
+|`UUID`
+|`uuid`
+
+|`byte[]`, `Blob`
+|`blob`
+
+|Arrays and collections of the above as basic type
+|`text[]`, `int[]`, `number[]`, `boolean[]`, `date[]`, `uuid[]`
+|===
+
+Beware of the following limitations:
+
+* Weaviate transfers an integer as 64-bit float, so it only represents integers from -2^53^ to 2^53^ exactly.
+The driver rejects storing an integer outside of that range instead of letting it be rounded silently.
+This does not apply to integer identifiers
+* A `number` is a 64-bit float, so a `BigDecimal` or `BigInteger` loses precision beyond that
+* Weaviate can't store empty binary data, which the driver rejects
+* There is no array of `blob`, so the elements of an array of binary data are stored as Base64 encoded `text`
+* An array can't contain `null` elements
+
+[[weaviate-null-values]]
+===== Null values
+
+Weaviate does not store `null`, so a `null` value is represented through the absence of the property,
+and `is null` is translated to the `IsNull` operator of Weaviate, which requires the `indexNullState` option
+of the inverted index of the collection. Schema generation enables it, but a collection that was created by other means
+might not have it, in which case such a predicate fails.
+
+Weaviate also considers an empty string and an empty array to be null. The dialect tells an empty string
+from `null` in a predicate by additionally comparing the property with the empty string.
+An empty array is stored and read as empty array, but can't be told from `null` in a predicate,
+so `is null` also matches an empty array.
+
+A comparison with `null` through any other operator, like `=` or `<>`, never matches an object.
+The same is true for `not in` with a list that contains `null`, whereas `in` ignores a `null` in the list.
+`is distinct from` and `is not distinct from` can compare a column with `null`, also when `null` is bound for a parameter.
+
+==== Limitations
+
+===== Transaction support
+
+Weaviate does **NOT** support transactions, so better ensure that every interaction that you do with your database
+through Hibernate ORM APIs is idempotent.
+
+[[weaviate-insert]]
+===== Insert
+
+An insert creates the object through the REST API, which fails with a constraint violation
+if an object with that id exists.
+
+Weaviate can also create multiple objects with a single batch request of the gRPC API, which is faster,
+but silently replaces an object with an id that already exists. So only the insert of an entity
+with a generated identifier is sent as batch request, since an object with a newly generated identifier can't exist,
+and the inserts of a JDBC batch i.e. when `hibernate.jdbc.batch_size` is set, are then sent with a single request.
+The inserts of an entity with an assigned identifier are sent one by one, also within a JDBC batch,
+so that an identifier that already exists is detected.
+
+A generator that allows assigned identifiers i.e. whose `allowAssignedIdentifiers()` method returns `true`,
+might not have generated the identifier, so the inserts of such an entity are sent one by one as well.
+
+If the application ensures that it never inserts an identifier that exists, or does not mind replacing the object,
+the `forceInsertBatch` parameter of the JDBC URL can be set to `true`. The inserts of a JDBC batch and the rows
+of an HQL `insert` statement are then sent as batch request for entities with an assigned identifier as well,
+which trades the detection of an identifier that already exists for speed.
+An insert that is not part of a JDBC batch is not affected.
+
+An HQL `insert` statement with multiple rows creates the objects one by one as well.
+An object that was created before a row fails is not removed, since there are no transactions.
+
+An HQL `insert` statement with an `on conflict do nothing` clause leaves an object with an identifier that already exists
+as it is. This is done by the driver, which creates the objects one by one and ignores the rejection of Weaviate,
+regardless of `forceInsertBatch`. Only the objects that were created are counted as affected.
+
+===== Update and delete
+
+Weaviate can only update an object by its id. An update statement with any other restriction first selects the ids
+of the objects that match and then updates these objects one by one. It reports the number of objects that were updated,
+but the two steps are not atomic, and the ids of all matching objects are transferred to the client.
+
+The update of a single entity does not select the id first. Weaviate rejects the update of an object that does not exist,
+which is reported as no affected object, so a stale state is detected.
+
+An update that sets values or sets a property to `null`, which removes the property, is a partial update,
+which is a single request. The Java client can't send the removal of a property, so the driver sends
+such an update to the REST API by itself, through the HTTP client of the JDK.
+
+Weaviate has no partial update that removes a vector though, so setting a vector column to `null`
+requires replacing the object as a whole:
+
+* The update of an entity sets all columns by default, so the statement holds the whole object,
+which is then replaced with a single request. Beware that a property or vector of the object
+that is not mapped by any entity of the collection is removed by that
+* An update that only sets some columns, like an HQL `update` statement or the update of an entity
+with `@DynamicUpdate` or columns that are not updatable, first reads the object and then replaces it.
+Beware that a concurrent change of the object between these two steps is lost
+
+A delete removes all objects that match the filter and reports the number of deleted objects,
+so the removal of an entity that was deleted in the meantime is detected.
+
+Since an update can only be restricted by id atomically, optimistic locking with `@Version` is not supported.
+
+===== Upsert
+
+`StatelessSession.upsert()` is translated to a batch request, which replaces the whole object,
+and so are the upserts of a JDBC batch, which are sent with a single request.
+Weaviate does not report whether an object was created or replaced, so the number of given objects is reported as affected.
+
+An HQL `insert` statement with an `on conflict do update` clause on the identifier is an upsert as well.
+Beware that it replaces the whole object regardless of the assignments of the clause,
+so a column that the statement does not insert is `null` afterwards.
+The only conflict that Weaviate knows is that of the identifier, so a conflict clause on other columns,
+with a constraint name or with a predicate is not supported.
+
+===== Native query support
+
+Weaviate does **NOT** have a native query language that the driver could accept. Therefore, the native queries
+that are passed to the JDBC layer are the JSON serialized form of an `org.hibernate.weaviate.jdbc.WeaviateStatementDefinition`,
+which has an implementation per kind of statement e.g. `WeaviateGet`, `WeaviateQuery` or `WeaviateAdd`.
+Parsing and serialization is done with `org.hibernate.weaviate.jdbc.WeaviateJsonHelper`,
+which you can use to construct custom native queries.
+The values of a statement are modeled as `WeaviateValue` e.g. `WeaviateStringValue` or `WeaviateParameterValue`.
+
+The fields and the records of a statement refer to the id of an object through the reserved name `#id`,
+regardless of the name of the column that is mapped to it, and to a named vector through the prefix `#vector:`
+followed by the name of the vector e.g. `#vector:embedding`. Every other name refers to a property.
+
+The `fields` of a query are a JSON object with a member per column of the result, in the order of the columns.
+The name of a member is the label of the column and the value is the field to return,
+where an empty string means that the label is the name of the field.
+Using the names of the mapped columns as labels allows to map a native query to an entity,
+and the same field can be returned under multiple labels.
+
+[source,json]
+----
+{
+  "type": "GET",
+  "collection": "Article",
+  "fields": { "id": "#id", "title": "", "embedding": "#vector:embedding" },
+  "where": { "path": ["rating"], "operator": "GreaterThanEqual", "valueInt": 3 }
+}
+----
+
+A query without `fields` returns the id, all vectors and all properties except for `blob` properties,
+which Weaviate only returns when they are requested, labeled with the names of the fields.
+The distance function of a native `WeaviateQuery` is not checked against the metric of the vector.
+
+A native `WeaviateUpdate` that sets a vector to `null` reads the object before replacing it, unless its `complete` flag is set,
+which states that every record holds all properties and vectors of the object.
+
+The `mode` of a native `WeaviateAdd` determines what happens to an object with an id that exists:
+
+* `INSERT`, the default, creates the objects one by one and fails for an id that exists.
+If `forceInsertBatch` is enabled, multiple objects are sent with a single batch request instead, which replaces such an object
+* `INSERT_IF_ABSENT` creates the objects one by one and skips an id that exists
+* `UPSERT` sends all objects with a single batch request, which replaces an object with an id that exists
+
+The `where` filter of a statement is JSON in the `where` filter syntax of the Weaviate GraphQL and REST APIs
+i.e. an object with an `operator` and either `operands` or a `path` and a value, in which a value can be
+a parameter marker of the form `{"$p": 0}`, where the number is the zero-based index of the parameter.
+The driver replaces the markers with the bound values and converts the filter to a filter of the gRPC API as follows:
+
+* The operators `And`, `Or`, `Not`, `Equal`, `NotEqual`, `GreaterThan`, `GreaterThanEqual`, `LessThan`, `LessThanEqual`,
+`Like`, `IsNull`, `ContainsAny`, `ContainsAll`, `ContainsNone` and `WithinGeoRange` are supported
+* The value is given as `valueText`, `valueInt`, `valueNumber`, `valueBoolean` or `valueDate`
+* The path `["id"]` refers to the id of an object, for which the value can be a UUID or an integer,
+and a path of the form `["len(property)"]` to the length of a property, which requires the `indexPropertyLength` option
+of the inverted index of the collection, which schema generation does not enable
+* A condition with `null` as value matches no object
+* The additional operator `SqlLike` accepts a SQL `like` pattern as `valueText` and an optional `escape` character
+
+Every operator of Weaviate has the meaning that it has in Weaviate. In particular, `NotEqual`, `ContainsNone` and `Not`
+also match the objects that have no value for the property.
+
+===== Limited query support
+
+Weaviate lacks many basic querying features. The following is a non-exhaustive list of HQL/Criteria features that **DON'T** work
+
+* CTEs (`with` clause)
+* Select statements in `from` clause
+* Set operations (`union`, `except`, `intersect`)
+* Insert-Select statements
+* Select statement with `distinct` clause
+* `select` clause with anything but path or vector distance items, or `count(*)` as only item
+* Joins
+* Subqueries
+* `group by` and `having` clause
+* `order by` clause with anything but columns or the natural vector distance order
+* `like` with patterns that contain `*` or `?`, and `ilike`
+* Telling an empty array from a `null` array in a predicate
+* Predicates on vector columns and comparisons of binary data
+* Anything involving SQL fragments e.g. `@ColumnTransformer`, `@Formula`, `@JoinFormula`, `@GeneratedColumn`, `@Filter`, `@FilterJoinTable`, `@SQLRestriction`, `@SQLJoinTableRestriction`, `@SQLOrder`
+* Anything involving SQL statements e.g. `@NamedNativeQuery`, `@SQLSelect`, `SQLDelete`, `@SQLInsert`, `@SQLUpdate`
+* Join tables and collection tables i.e. `@ManyToMany`, `@JoinTable` and `@ElementCollection`
+* `@Inheritance(strategy = JOINED)` and polymorphic queries with `@Inheritance(strategy = TABLE_PER_CLASS)`
+* `String` identifiers, composite identifiers, identity columns, sequences and table generators
+* Locking (optimistic and pessimistic) as well as `@Version`
+* Vector types other than dense `float32` vectors, like `float16`, `int8`, binary and sparse vectors
+* Vectorizers, generative modules, keyword and hybrid BM25 search, cross-references, multi-tenancy and multi-vector embeddings
+* No or multiple `from` clause items
+* Most functions, except
+** `array`
+** `array_list`
+** `array_contains`
+** `array_includes`
+** `array_intersects`
+** `cosine_distance`, `euclidean_distance`, `l2_distance`, `euclidean_squared_distance`, `l1_distance`, `taxicab_distance`, `inner_product`, `negative_inner_product` and `hamming_distance`

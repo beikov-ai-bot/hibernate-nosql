@@ -66,6 +66,7 @@ public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOf
 
 	@Test
 	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsArbitraryLikePatterns.class)
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsLikeOnSpecialCharacters.class)
 	public void testSpecialCharacters(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			// Wildcards also match line breaks and regular expression characters are matched literally
@@ -77,6 +78,7 @@ public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOf
 
 	@Test
 	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsArbitraryLikePatterns.class)
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsLikeOnSpecialCharacters.class)
 	public void testEscape(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( List.of( "Special" ), titlesWhere( em, "a.document like '100!% of%' escape '!'" ) );
@@ -120,6 +122,13 @@ public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOf
 			// A null pattern does not match anything
 			assertEquals( List.of(), titles( where( em, "a.document like :pattern" )
 					.setParameter( "pattern", null, String.class ).getResultList() ) );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsLikeOnSpecialCharacters.class)
+	public void testEscapeParameter(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
 			// The escape character can be a parameter as well
 			assertEquals( List.of( "Special" ), titles( where( em, "a.document like :pattern escape :escape" )
 					.setParameter( "pattern", "100!% of%" ).setParameter( "escape", '!' ).getResultList() ) );

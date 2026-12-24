@@ -31,6 +31,7 @@ neo4j = "6.16.0"
 milvus2_6 = "2.6.28"
 milvus3_0 = "3.0.14"
 qdrant = "1.21.0"
+weaviate = "6.3.6"
 oracle = "23.26.4.0.0"
 pgsql = "42.7.15"
 
@@ -123,6 +124,7 @@ jdbc-neo4j = { group = "org.neo4j", name = "neo4j-jdbc-full-bundle", version.ref
 jdbc-milvus26 = { group = "io.milvus", name = "milvus-sdk-java", version.ref = "milvus2_6" }
 jdbc-milvus30 = { group = "io.milvus", name = "milvus-sdk-java", version.ref = "milvus3_0" }
 jdbc-qdrant = { group = "io.qdrant", name = "client", version.ref = "qdrant" }
+jdbc-weaviate = { group = "io.weaviate", name = "client6", version.ref = "weaviate" }
 jdbc-oracle = { group = "com.oracle.database.jdbc", name = "ojdbc17", version.ref = "oracle" }
 jdbc-postgresql = { group = "org.postgresql", name = "postgresql", version.ref = "pgsql" }
 

@@ -59,6 +59,18 @@ ext {
                     'connection.init_sql' : '',
                     'hibernate.dialect.native_param_markers' : 'true'
             ],
+            weaviate : [
+                    'db.dialect' : 'org.hibernate.weaviate.WeaviateDialect',
+                    'jdbc.driver': 'org.hibernate.weaviate.jdbc.internal.WeaviateDriver',
+                    // The password is the API key
+                    'jdbc.user'  : '',
+                    'jdbc.pass'  : '',
+                    // Use the IPv4 loopback address by default, since the container ports are only published for IPv4
+                    'jdbc.url'   : 'jdbc:weaviate://' + ( dbHost == 'localhost' ? '127.0.0.1' : dbHost ) + ':8080',
+                    'jdbc.datasource' : 'org.hibernate.weaviate.jdbc.internal.WeaviateDriver',
+                    'connection.init_sql' : '',
+                    'hibernate.dialect.native_param_markers' : 'true'
+            ],
             milvus : [
                     'db.dialect' : 'org.hibernate.milvus.MilvusDialect',
                     'jdbc.driver': 'org.hibernate.milvus.jdbc.internal.MilvusDriver',

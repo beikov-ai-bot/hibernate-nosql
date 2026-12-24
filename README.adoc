@@ -171,6 +171,10 @@ The following table illustrates a list of commands for various databases that ca
 |Qdrant
 |`./db.sh qdrant`
 |`./gradlew test -Pdb=qdrant`
+
+|Weaviate
+|`./db.sh weaviate`
+|`./gradlew test -Pdb=weaviate`
 |===
 
 Stopping a test database

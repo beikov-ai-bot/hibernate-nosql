@@ -1,0 +1,20 @@
+services:
+  weaviate:
+    container_name: weaviate
+    image: ${WEAVIATE_IMAGE:-docker.io/semitechnologies/weaviate:1.41.3@sha256:e300d41faf1cff599b567b3120c658a5bb7edc7eef8334951316cafb2ae814c2}
+    ports:
+      # REST API
+      - "8080:8080"
+      # gRPC API, which the JDBC driver uses for queries and batches
+      - "50051:50051"
+    environment:
+      AUTHENTICATION_ANONYMOUS_ACCESS_ENABLED: "true"
+      PERSISTENCE_DATA_PATH: "/var/lib/weaviate"
+      # Vectors are always provided by the application
+      DEFAULT_VECTORIZER_MODULE: "none"
+      CLUSTER_HOSTNAME: "node1"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/v1/.well-known/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 24

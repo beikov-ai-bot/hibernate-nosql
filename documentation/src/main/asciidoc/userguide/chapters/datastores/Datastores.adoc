@@ -8,3 +8,5 @@ include::Milvus.adoc[]
 include::Neo4j.adoc[]
 
 include::Qdrant.adoc[]
+
+include::Weaviate.adoc[]

@@ -1,0 +1,34 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * Copyright Red Hat Inc. and Hibernate Authors
+ */
+
+plugins {
+    id "local.publishing-java-module"
+}
+
+description = 'Hibernate\'s extensions for the Weaviate vector store'
+
+dependencies {
+    api project( ':hibernate-nosql-core' )
+    implementation libs.hibernate.vector
+
+    implementation libs.gson
+    implementation libs.jdbc.weaviate
+
+    testImplementation project( ':hibernate-nosql-testing' )
+    testImplementation libs.hibernate.testing
+}
+
+test {
+    include '**/**'
+}
+
+tasks.withType( JavaCompile ).configureEach {
+    // The JDBC driver sends one kind of request through the JDK HttpClient, which the Weaviate client can't send,
+    // so allow that module in addition to the modules that the build limits compilation to
+    final int limitModulesIndex = options.compilerArgs.indexOf( '--limit-modules' )
+    if ( limitModulesIndex != -1 ) {
+        options.compilerArgs.set( limitModulesIndex + 1, options.compilerArgs.get( limitModulesIndex + 1 ) + ',java.net.http' )
+    }
+}

@@ -50,6 +50,7 @@ transitive dependencies for the respective NoSQL database that is in use.
 |hibernate-milvus| Support for the https://milvus.io/[Milvus] database
 |hibernate-neo4j| Support for the https://neo4j.com/[Neo4j] database
 |hibernate-qdrant| Support for the https://qdrant.tech/[Qdrant] vector database
+|hibernate-weaviate| Support for the https://weaviate.io/[Weaviate] vector database
 |===
 
 [[platform]]

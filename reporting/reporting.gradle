@@ -11,6 +11,7 @@ ext {
             'hibernate-milvus',
             'hibernate-neo4j',
             'hibernate-qdrant',
+            'hibernate-weaviate',
             'hibernate-nosql-core'
     ]
 }

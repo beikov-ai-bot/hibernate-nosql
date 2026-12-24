@@ -4,6 +4,7 @@ import org.hibernate.chroma.ChromaDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.milvus.MilvusDialect;
 import org.hibernate.qdrant.QdrantDialect;
+import org.hibernate.weaviate.WeaviateDialect;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
 import org.hibernate.testing.orm.junit.DialectFeatureCheck;
 
@@ -27,7 +28,9 @@ public final class BasicDialectFeatureChecks {
 			// Milvus only supports float/double
 			// Chroma only supports 64-bit integer and floating point numbers
 			// Qdrant only supports 64-bit integer and floating point numbers
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate only supports integers up to 2^53 and 64-bit floating point numbers
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
+					&& !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -36,7 +39,9 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus and Chroma only support a single primary key
 			// Qdrant only supports a single integer or UUID as id of a point
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate only supports a single integer or UUID as id of an object
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
+					&& !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -45,7 +50,9 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus and Chroma do not support joins
 			// Qdrant does not support joins
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate does not support joins
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
+					&& !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -64,7 +71,8 @@ public final class BasicDialectFeatureChecks {
 			// parts through separate selects. This expects that the MilvusSettings#JOIN_TABLE_COMPATIBILITY is true.
 			// Chroma does not support join tables or collection tables at all
 			// Qdrant does not support join tables or collection tables at all
-			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate does not support join tables or collection tables at all
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -74,7 +82,8 @@ public final class BasicDialectFeatureChecks {
 			// Chroma does not support collection tables, since it can only filter by the id of a record
 			// and has no means to model the composite key of a collection table
 			// Qdrant has no means to model the composite key of a collection table
-			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate has no means to model the composite key of a collection table
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -100,7 +109,9 @@ public final class BasicDialectFeatureChecks {
 			// Milvus does not allow a predicate in the UPSERT statement
 			// Chroma does not report whether an update affected a record
 			// Qdrant does not report whether an update with a filter affected a point
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate can only update an object by id, so a version check would not be atomic
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
+					&& !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -110,7 +121,9 @@ public final class BasicDialectFeatureChecks {
 			// Milvus does not allow selection of anything but columns
 			// Chroma only allows selecting columns and the distance of a vector search
 			// Qdrant only allows selecting columns and the distance of a vector search
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate only allows selecting columns and the distance of a vector search
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
+					&& !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -135,7 +148,8 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Milvus has no case-insensitive pattern matching and can't apply functions to a column
 			// Qdrant has no case-insensitive pattern matching
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof QdrantDialect);
+			// Weaviate has no case-insensitive pattern matching
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -143,7 +157,8 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// The id of a Qdrant point is either an unsigned 64-bit integer or a UUID
-			return !(dialect instanceof QdrantDialect);
+			// The id of a Weaviate object is a UUID, which can also represent an integer
+			return !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
 		}
 	}
 
@@ -152,6 +167,14 @@ public final class BasicDialectFeatureChecks {
 		public boolean apply(Dialect dialect) {
 			// Qdrant only supports matching a whole string, a prefix or a substring
 			return !(dialect instanceof QdrantDialect);
+		}
+	}
+
+	public static class SupportsLikeOnSpecialCharacters implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// The wildcards of Weaviate don't match a line break, and it can't match the characters * and ? literally
+			return !(dialect instanceof WeaviateDialect);
 		}
 	}
 
