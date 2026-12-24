@@ -38,6 +38,8 @@ public class ChromaVectorColumnValidationTest {
 				() -> new MetadataSources( scope.getRegistry() )
 						.addAnnotatedClass( MultipleVectorsEntity.class )
 						.buildMetadata()
+						.buildSessionFactory()
+						.close()
 		);
 		assertTrue( exception.getMessage().contains( "multiple vector columns" ), exception.getMessage() );
 	}
@@ -49,6 +51,8 @@ public class ChromaVectorColumnValidationTest {
 				() -> new MetadataSources( scope.getRegistry() )
 						.addAnnotatedClass( MultipleLongTextsEntity.class )
 						.buildMetadata()
+						.buildSessionFactory()
+						.close()
 		);
 		assertTrue( exception.getMessage().contains( "multiple long text columns" ), exception.getMessage() );
 	}
@@ -76,6 +80,8 @@ public class ChromaVectorColumnValidationTest {
 				() -> new MetadataSources( scope.getRegistry() )
 						.addAnnotatedClass( ReservedNameEntity.class )
 						.buildMetadata()
+						.buildSessionFactory()
+						.close()
 		);
 		assertTrue( exception.getMessage().contains( "does not support names that start with" ), exception.getMessage() );
 	}
