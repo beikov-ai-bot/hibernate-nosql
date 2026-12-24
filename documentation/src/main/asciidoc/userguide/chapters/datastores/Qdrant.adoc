@@ -13,10 +13,9 @@ The JDBC URL format is `jdbc:qdrant://<host>[:<port>][?queryParam1=value1[&query
 where the port is the gRPC port, which defaults to `6334`. It supports the following query parameters:
 
 * `secure` - `true` or `false` (default) indicating whether to use TLS to connect to the server
-* `apiKey` - the API key, as alternative to the JDBC password
 * `emptyArrayAsObject` - `true` (default) or `false` indicating whether to store an empty array as empty object, see <<qdrant-null-values>>
 
-The JDBC password is the API key. The JDBC user is not used.
+The JDBC password is the API key, which can not be passed through the URL. The JDBC user is not used.
 
 The short name `Qdrant` will automatically resolve to the dialect class `org.hibernate.qdrant.QdrantDialect` when
 configured for the `hibernate.dialect` configuration property, but note that the `QdrantDialect` will be automatically

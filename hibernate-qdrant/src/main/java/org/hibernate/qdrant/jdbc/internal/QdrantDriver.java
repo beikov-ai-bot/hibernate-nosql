@@ -54,22 +54,24 @@ public class QdrantDriver implements Driver {
 			throw new SQLException( "Malformed URL: " + url, e );
 		}
 		final String userName = info.getProperty( "user" );
-		String apiKey = info.getProperty( "password" );
+		// The API key is only accepted as password, since a URL ends up in logs and error messages
+		final String apiKey = info.getProperty( "password" );
 		boolean secure = Boolean.parseBoolean( info.getProperty( "secure" ) );
 		// Enabled by default
 		boolean emptyArrayAsObject = !"false".equalsIgnoreCase( info.getProperty( "emptyArrayAsObject" ) );
 		final String query = uri.getQuery();
 		if ( query != null && !query.isEmpty() ) {
 			for ( String queryPart : query.split( "&" ) ) {
-				final String[] keyValue = queryPart.split( "=" );
+				final String[] keyValue = queryPart.split( "=", 2 );
 				if ( keyValue.length != 2 ) {
-					throw new SQLException( "Malformed query: " + uri );
+					throw new SQLException( "Malformed query parameter [" + keyValue[0] + "] in the URL" );
 				}
 				if ( keyValue[0].equals( "secure" ) ) {
 					secure = Boolean.parseBoolean( keyValue[1] );
 				}
 				else if ( keyValue[0].equals( "apiKey" ) ) {
-					apiKey = keyValue[1];
+					throw new SQLException(
+							"The API key can't be passed as URL parameter, pass it as JDBC password instead" );
 				}
 				else if ( keyValue[0].equals( "emptyArrayAsObject" ) ) {
 					emptyArrayAsObject = Boolean.parseBoolean( keyValue[1] );
