@@ -38,21 +38,30 @@ public class ChromaTableExporter implements Exporter<Table> {
 
 	@Override
 	public String[] getSqlCreateStrings(Table exportable, Metadata metadata, SqlStringGenerationContext context) {
-		final Dialect dialect = metadata.getDatabase().getDialect();
 		final String collectionName = collectionName( exportable );
 		if ( !COLLECTION_NAME_PATTERN.matcher( collectionName ).matches() ) {
 			throw new MappingException( "Invalid table name [" + collectionName
 					+ "]. Chroma requires a collection name containing 3-512 characters from [a-zA-Z0-9._-], starting and ending with a character in [a-zA-Z0-9]" );
 		}
+		final ChromaCreateCollection definition = new ChromaCreateCollection( collectionName );
+		definition.setSpace( space( exportable, metadata ) );
+		return new String[] { ChromaJsonHelper.serializeDefinition( definition ) };
+	}
+
+	/**
+	 * Determines the distance metric of the collection that the table is exported as.
+	 */
+	public static String space(Table table, Metadata metadata) {
+		final Dialect dialect = metadata.getDatabase().getDialect();
 		// The metric is configured through an index on the vector column
 		String embeddingColumn = null;
-		for ( Column column : exportable.getColumns() ) {
+		for ( Column column : table.getColumns() ) {
 			if ( ChromaSqlAstTranslator.isVector( column.getSqlTypeCode( metadata ) ) ) {
 				embeddingColumn = column.getText( dialect );
 			}
 		}
 		String space = null;
-		for ( Index index : exportable.getIndexes().values() ) {
+		for ( Index index : table.getIndexes().values() ) {
 			if ( index.getColumnSpan() != 1
 					|| !index.getSelectables().get( 0 ).getText( dialect ).equals( embeddingColumn ) ) {
 				// Chroma indexes all metadata automatically, so there is nothing to do for other indexes
@@ -69,9 +78,7 @@ public class ChromaTableExporter implements Exporter<Table> {
 				}
 			}
 		}
-		final ChromaCreateCollection definition = new ChromaCreateCollection( collectionName );
-		definition.setSpace( space == null ? DEFAULT_SPACE : space );
-		return new String[] { ChromaJsonHelper.serializeDefinition( definition ) };
+		return space == null ? DEFAULT_SPACE : space;
 	}
 
 	private static String toSpace(String metric, Index index) {
@@ -91,7 +98,7 @@ public class ChromaTableExporter implements Exporter<Table> {
 		};
 	}
 
-	private static String collectionName(Table table) {
+	public static String collectionName(Table table) {
 		return table.getQualifiedTableName().getTableName().toString();
 	}
 }

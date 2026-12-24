@@ -102,8 +102,8 @@ public class ChromaConnection implements Connection {
 	private final String databaseUrl;
 	private final String apiKey;
 	private final boolean collectionCache;
-	// Empty if the collection information is not cached
-	private final Map<String, CollectionInfo> collections;
+	// The collection ids by collection name, empty if they are not cached
+	private final Map<String, String> collectionIds;
 	private volatile boolean closed;
 
 	public ChromaConnection(
@@ -121,23 +121,14 @@ public class ChromaConnection implements Connection {
 		this.databaseUrl = apiUrl + "/tenants/" + encode( tenant ) + "/databases/" + encode( database );
 		this.apiKey = apiKey;
 		this.collectionCache = collectionCache;
-		this.collections = collectionCache
+		this.collectionIds = collectionCache
 				? COLLECTIONS.computeIfAbsent( databaseUrl, k -> new ConcurrentHashMap<>() )
 				: Map.of();
 	}
 
-	/**
-	 * The information about a collection that is needed to run statements against it.
-	 *
-	 * @param id The id of the collection, which the record operations require
-	 * @param space The distance metric of the collection, or null if the server does not report it
-	 */
-	private record CollectionInfo(String id, String space) {
-	}
-
-	// The collection information by database URL and collection name, which is shared by all connections
-	// to a database, since looking it up requires a request
-	private static final Map<String, Map<String, CollectionInfo>> COLLECTIONS = new ConcurrentHashMap<>();
+	// The collection ids, which the record operations require, by database URL and collection name.
+	// They are shared by all connections to a database, since looking up an id requires a request
+	private static final Map<String, Map<String, String>> COLLECTIONS = new ConcurrentHashMap<>();
 
 	private static String encode(String pathSegment) {
 		return URLEncoder.encode( pathSegment, StandardCharsets.UTF_8 ).replace( "+", "%20" );
@@ -215,90 +206,51 @@ public class ChromaConnection implements Connection {
 	}
 
 	/**
-	 * Returns the information about a collection, which is fetched from the server if it is not known yet.
+	 * Returns the id of a collection, which is fetched from the server if it is not known yet.
 	 */
-	private CollectionInfo collection(String collectionName) throws SQLException {
-		final CollectionInfo collection = collections.get( collectionName );
-		if ( collection != null ) {
-			return collection;
+	private String collectionId(String collectionName) throws SQLException {
+		final String collectionId = collectionIds.get( collectionName );
+		if ( collectionId != null ) {
+			return collectionId;
 		}
 		final JsonElement response = send( "GET", databaseUrl + "/collections/" + encode( collectionName ), null );
 		return registerCollection( collectionName, response.getAsJsonObject() );
 	}
 
-	private void evict(String collectionName, CollectionInfo collection) {
+	private void evict(String collectionName, String collectionId) {
 		if ( collectionCache ) {
-			collections.remove( collectionName, collection );
+			collectionIds.remove( collectionName, collectionId );
 		}
 	}
 
-	private CollectionInfo registerCollection(String collectionName, JsonObject json) {
-		String space = null;
-		if ( json.get( "configuration_json" ) instanceof JsonObject configuration ) {
-			// The distance metric is part of the configuration of the vector index, which is either HNSW or SPANN
-			for ( String indexType : List.of( "hnsw", "spann" ) ) {
-				if ( configuration.get( indexType ) instanceof JsonObject index
-						&& index.get( "space" ) instanceof JsonPrimitive spacePrimitive ) {
-					space = spacePrimitive.getAsString();
-				}
-			}
-		}
-		final CollectionInfo collection = new CollectionInfo( json.get( "id" ).getAsString(), space );
+	private String registerCollection(String collectionName, JsonObject json) {
+		final String collectionId = json.get( "id" ).getAsString();
 		if ( collectionCache ) {
-			collections.put( collectionName, collection );
+			collectionIds.put( collectionName, collectionId );
 		}
-		return collection;
-	}
-
-	/**
-	 * Chroma computes distances with the metric that the collection was created with,
-	 * so a search that expects a different metric would silently produce wrong distances.
-	 */
-	private void validateSpace(ChromaQuery definition, CollectionInfo collection) throws SQLException {
-		if ( !matchesSpace( definition, collection ) ) {
-			throw new SQLException( "The vector search requires the metric [" + definition.getSpace() + "], but the collection ["
-					+ definition.getCollection() + "] uses the metric [" + collection.space() + "]" );
-		}
-	}
-
-	private static boolean matchesSpace(ChromaQuery definition, CollectionInfo collection) {
-		final String expectedSpace = definition.getSpace();
-		return expectedSpace == null || collection.space() == null || expectedSpace.equals( collection.space() );
+		return collectionId;
 	}
 
 	private JsonElement collectionRequest(String collectionName, String operation, JsonElement body) throws SQLException {
-		return collectionRequest( collectionName, operation, body, null );
-	}
-
-	private JsonElement collectionRequest(String collectionName, String operation, JsonElement body, ChromaQuery query)
-			throws SQLException {
-		CollectionInfo cached = collections.get( collectionName );
-		if ( cached != null && query != null && !matchesSpace( query, cached ) ) {
-			// The collection might have been created again with a different metric by something else
-			evict( collectionName, cached );
-			cached = null;
-		}
+		final String cachedId = collectionIds.get( collectionName );
 		try {
-			return collectionRequest( cached != null ? cached : collection( collectionName ), operation, body, query );
+			return collectionIdRequest( cachedId != null ? cachedId : collectionId( collectionName ), operation, body );
 		}
 		catch (ChromaHttpException e) {
-			if ( cached != null && e.statusCode == 404 ) {
+			if ( cachedId != null && e.statusCode == 404 ) {
 				// The collection might have been dropped and created again by something else
-				evict( collectionName, cached );
-				return collectionRequest( collection( collectionName ), operation, body, query );
+				evict( collectionName, cachedId );
+				return collectionIdRequest( collectionId( collectionName ), operation, body );
 			}
 			throw e;
 		}
 	}
 
-	private JsonElement collectionRequest(CollectionInfo collection, String operation, JsonElement body, ChromaQuery query)
+	private JsonElement collectionIdRequest(String collectionId, String operation, JsonElement body)
 			throws SQLException {
-		if ( query != null ) {
-			validateSpace( query, collection );
-		}
 		return send(
 				body == null ? "GET" : "POST",
-				databaseUrl + "/collections/" + collection.id() + "/" + operation,
+				databaseUrl + "/collections/" + collectionId + "/" + operation,
 				body
 		);
 	}
@@ -339,7 +291,7 @@ public class ChromaConnection implements Connection {
 
 	void dropCollection(ChromaDropCollection definition) throws SQLException {
 		if ( collectionCache ) {
-			collections.remove( definition.getCollection() );
+			collectionIds.remove( definition.getCollection() );
 		}
 		try {
 			send( "DELETE", databaseUrl + "/collections/" + encode( definition.getCollection() ), null );
@@ -671,7 +623,7 @@ public class ChromaConnection implements Connection {
 			body.add( "where", where );
 		}
 		body.add( "include", include( definition, true ) );
-		final JsonObject response = collectionRequest( definition.getCollection(), "query", body, definition ).getAsJsonObject();
+		final JsonObject response = collectionRequest( definition.getCollection(), "query", body ).getAsJsonObject();
 		return toResult(
 				definition,
 				response.getAsJsonArray( "ids" ).get( 0 ).getAsJsonArray(),

@@ -159,6 +159,8 @@ public class ChromaSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		return (ChromaRecordsStatement) chromaStatement;
 	}
 	private boolean negated;
+	// The metric of the distance functions of the vector search of the statement
+	private String vectorSearchSpace;
 	private int lastParameterPosition;
 
 	public ChromaSqlAstTranslator(SqlAstTranslationRequest<? extends Statement, T> request) {
@@ -659,6 +661,18 @@ public class ChromaSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		if ( !( chromaStatement instanceof AbstractChromaQuery ) ) {
 			throw new UnsupportedOperationException( "Vector search only works for select queries in Chroma" );
 		}
+		// Chroma computes distances with the metric that the collection was created with, so a function that expects
+		// a different metric would silently produce wrong distances. The driver does not check that
+		final ChromaCollectionMetrics collectionMetrics =
+				getSessionFactory().getServiceRegistry().getService( ChromaCollectionMetrics.class );
+		final String space = collectionMetrics == null
+				? null
+				: collectionMetrics.getMetric( chromaStatement.getCollection() );
+		if ( space != null && !space.equals( kind.space ) ) {
+			throw new UnsupportedOperationException( "The distance function [" + kind.functionName
+					+ "] requires the metric [" + kind.space + "], but the table ["
+					+ chromaStatement.getCollection() + "] uses the metric [" + space + "]" );
+		}
 		final Expression vectorParameter = (Expression) functionExpression.getArguments().get( 1 );
 		if ( !isParameter( vectorParameter ) ) {
 			throw new UnsupportedOperationException( "Vector search requires a parameter for the query vector in Chroma" );
@@ -668,17 +682,17 @@ public class ChromaSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 			if ( !isSameParameter( search.getQueryEmbedding(), queryEmbedding ) ) {
 				throw new UnsupportedOperationException( "Chroma only supports a single query vector per query" );
 			}
-			if ( !kind.space.equals( search.getSpace() ) ) {
+			if ( !kind.space.equals( vectorSearchSpace ) ) {
 				throw new UnsupportedOperationException(
 						"Chroma only supports a single distance metric per query, but got: "
-								+ search.getSpace() + " and " + kind.space );
+								+ vectorSearchSpace + " and " + kind.space );
 			}
 		}
 		else {
 			// The retrieval of records becomes a nearest neighbor search
 			final ChromaQuery search = new ChromaQuery( query() );
 			search.setQueryEmbedding( queryEmbedding );
-			search.setSpace( kind.space );
+			vectorSearchSpace = kind.space;
 			chromaStatement = search;
 		}
 	}

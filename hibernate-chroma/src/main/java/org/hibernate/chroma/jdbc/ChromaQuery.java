@@ -13,7 +13,6 @@ import java.util.List;
 public final class ChromaQuery extends AbstractChromaQuery implements ChromaStatementDefinition {
 
 	private ChromaValue queryEmbedding;
-	private String space;
 	private List<ChromaDistanceFilter> distanceFilters;
 	private String distanceFunction;
 
@@ -40,18 +39,6 @@ public final class ChromaQuery extends AbstractChromaQuery implements ChromaStat
 
 	public void setQueryEmbedding(ChromaValue queryEmbedding) {
 		this.queryEmbedding = queryEmbedding;
-	}
-
-	/**
-	 * The distance metric that the collection is expected to use: <code>l2</code>, <code>cosine</code> or <code>ip</code>.
-	 * The statement fails if the collection uses a different metric.
-	 */
-	public String getSpace() {
-		return space;
-	}
-
-	public void setSpace(String space) {
-		this.space = space;
 	}
 
 	public List<ChromaDistanceFilter> getDistanceFilters() {
