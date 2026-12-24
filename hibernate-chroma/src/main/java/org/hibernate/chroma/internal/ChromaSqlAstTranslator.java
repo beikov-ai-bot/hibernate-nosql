@@ -173,10 +173,15 @@ public class ChromaSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	 */
 	/**
 	 * The driver refers to the id, the embedding and the document of a record through reserved names.
+	 * The fields need no labels, since a result is read by position.
 	 */
 	private void useReservedNames() {
 		if ( chromaStatement instanceof AbstractChromaQuery query && query.getFields() != null ) {
-			query.getFields().replaceAll( this::reservedName );
+			final Map<String, String> fields = new LinkedHashMap<>();
+			for ( String column : query.getFields().keySet() ) {
+				fields.put( reservedName( column ), "" );
+			}
+			query.setFields( fields );
 		}
 		if ( chromaStatement instanceof ChromaRecordsStatement recordsStatement && recordsStatement.getRecords() != null ) {
 			for ( Map<String, ChromaValue> record : recordsStatement.getRecords() ) {
@@ -1003,7 +1008,7 @@ public class ChromaSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 		final Map<String, ChromaValue> nullValues = new LinkedHashMap<>();
 		if ( chromaStatement instanceof AbstractChromaQuery query ) {
 			final Collection<String> columns = query.getFields() != null
-					? query.getFields()
+					? query.getFields().keySet()
 					: collectionColumns().columns();
 			for ( String column : columns ) {
 				if ( !column.startsWith( DISTANCE_FIELD_PREFIX ) && isNullableMetadataColumn( column ) ) {
