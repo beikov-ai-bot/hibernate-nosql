@@ -1,0 +1,25 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * Copyright Red Hat Inc. and Hibernate Authors
+ */
+
+plugins {
+    id "local.publishing-java-module"
+}
+
+description = 'Hibernate\'s extensions for the Qdrant vector store'
+
+dependencies {
+    api project( ':hibernate-nosql-core' )
+    implementation libs.hibernate.vector
+
+    implementation libs.gson
+    implementation libs.jdbc.qdrant
+
+    testImplementation project( ':hibernate-nosql-testing' )
+    testImplementation libs.hibernate.testing
+}
+
+test {
+    include '**/**'
+}

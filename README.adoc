@@ -167,6 +167,10 @@ The following table illustrates a list of commands for various databases that ca
 |Milvus
 |`./db.sh milvus`
 |`./gradlew test -Pdb=milvus`
+
+|Qdrant
+|`./db.sh qdrant`
+|`./gradlew test -Pdb=qdrant`
 |===
 
 Stopping a test database

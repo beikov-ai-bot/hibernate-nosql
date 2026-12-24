@@ -10,8 +10,10 @@ import jakarta.nosql.Id;
 import org.hibernate.chroma.ChromaSettings;
 import org.hibernate.milvus.MilvusSettings;
 import org.hibernate.nosql.test.junit.Template;
+import org.hibernate.nosql.testing.BasicDialectFeatureChecks;
 import org.hibernate.nosql.test.junit.TemplateScope;
 import org.hibernate.testing.orm.junit.DomainModel;
+import org.hibernate.testing.orm.junit.RequiresDialectFeature;
 import org.hibernate.testing.orm.junit.ServiceRegistry;
 import org.hibernate.testing.orm.junit.SessionFactory;
 import org.hibernate.testing.orm.junit.Setting;
@@ -33,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 })
 @SessionFactory
 @DomainModel(annotatedClasses = CrudTest.SimpleEntity.class)
+@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsStringPrimaryKey.class)
 public class CrudTest {
 
 	@Test

@@ -81,6 +81,10 @@ dependencies {
     else if ( db.startsWith( 'chroma' ) ) {
         testRuntimeOnly project(":hibernate-chroma")
     }
+    else if ( db.startsWith( 'qdrant' ) ) {
+        testRuntimeOnly libs.jdbc.qdrant
+        testRuntimeOnly project(":hibernate-qdrant")
+    }
     else if ( db.startsWith( 'neo4j' ) ) {
         testRuntimeOnly libs.jdbc.neo4j
         testRuntimeOnly project(":hibernate-neo4j")

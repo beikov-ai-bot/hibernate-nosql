@@ -47,6 +47,7 @@ public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOf
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsArbitraryLikePatterns.class)
 	public void testPattern(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			// A pattern that matches everything does not match a null document
@@ -64,6 +65,7 @@ public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOf
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsArbitraryLikePatterns.class)
 	public void testSpecialCharacters(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			// Wildcards also match line breaks and regular expression characters are matched literally
@@ -74,6 +76,7 @@ public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOf
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsArbitraryLikePatterns.class)
 	public void testEscape(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( List.of( "Special" ), titlesWhere( em, "a.document like '100!% of%' escape '!'" ) );

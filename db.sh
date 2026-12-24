@@ -160,6 +160,17 @@ milvus_2_6() {
 
 ###############################################################################
 
+qdrant() {
+  qdrant_1_21
+}
+
+qdrant_1_21() {
+    compose_down "qdrant"
+    compose_up "latest/qdrant/docker-compose.yaml"
+}
+
+###############################################################################
+
 neo4j() {
   neo4j_2026_6
 }
@@ -199,6 +210,8 @@ if [ -z ${1} ]; then
     echo -e "\tmilvus"
     echo -e "\tmilvus_3_0"
     echo -e "\tmilvus_2_6"
+    echo -e "\tqdrant"
+    echo -e "\tqdrant_1_21"
     echo -e "\tneo4j"
     echo -e "\tneo4j_2026_6"
     echo -e "\tneo4j_5_26"

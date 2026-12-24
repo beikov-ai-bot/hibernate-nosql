@@ -4,6 +4,7 @@
  */
 package org.hibernate.nosql.test.junit;
 
+import org.hibernate.testing.orm.junit.DialectFilterExtension;
 import org.hibernate.testing.orm.junit.DomainModelExtension;
 import org.hibernate.testing.orm.junit.DomainModelParameterResolver;
 import org.hibernate.testing.orm.junit.FailureExpectedExtension;
@@ -27,6 +28,7 @@ import java.lang.annotation.Target;
 
 @TestInstance( TestInstance.Lifecycle.PER_CLASS )
 
+@ExtendWith( DialectFilterExtension.class )
 @ExtendWith( FailureExpectedExtension.class )
 @ExtendWith( ServiceRegistryExtension.class )
 @ExtendWith( ServiceRegistryParameterResolver.class )
