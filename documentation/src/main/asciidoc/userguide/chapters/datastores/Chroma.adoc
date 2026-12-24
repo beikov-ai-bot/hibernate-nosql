@@ -252,8 +252,24 @@ The values of a statement are modeled as `ChromaValue` e.g. `ChromaStringValue` 
 
 The fields and the records of a statement refer to the id, the embedding and the document of a Chroma record
 through the reserved names `#id`, `#embedding` and `#document`, regardless of the names of the columns
-that are mapped to them. Every other name refers to a metadata entry. The columns of a result are labeled the same way,
-so a native query can't be mapped to an entity directly.
+that are mapped to them. Every other name refers to a metadata entry.
+
+The `fields` of a query are a JSON object with a member per column of the result, in the order of the columns.
+The name of a member is the label of the column and the value is the field to return,
+where an empty string means that the label is the name of the field.
+Using the names of the mapped columns as labels allows to map a native query to an entity,
+and the same field can be returned under multiple labels.
+
+[source,json]
+----
+{
+  "type": "GET",
+  "collection": "Article",
+  "fields": { "id": "#id", "title": "", "content": "#document", "content_vector": "#embedding" }
+}
+----
+
+A query without `fields` returns everything, labeled with the names of the fields.
 The distance function of a native `ChromaQuery` is not checked against the metric of the collection.
 The `nullValues` of a statement name the value that represents `null` per metadata field, see <<chroma-null-values>>.
 The driver stores that value for a field of a record that is `null`, and returns a field that has that value as `null`.

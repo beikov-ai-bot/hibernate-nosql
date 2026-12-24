@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -107,7 +108,7 @@ public class ChromaTest {
 	 */
 	private static List<String> storedAs(Session session, String column, String json) {
 		final ChromaGet query = new ChromaGet( "Article" );
-		query.setFields( List.of( "title" ) );
+		query.addField( "title" );
 		query.setWhere( "{\"" + column + "\":{\"$eq\":" + json + "}}" );
 		return session.createNativeQuery( ChromaJsonHelper.serializeDefinition( query ), String.class ).getResultList();
 	}
@@ -123,7 +124,7 @@ public class ChromaTest {
 	public void testNativeQuery(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final ChromaGet query = new ChromaGet( "Article" );
-			query.setFields( List.of( "title" ) );
+			query.addField( "title" );
 			query.setWhere( "{\"rating\":{\"$gte\":3}}" );
 			final List<String> results =
 					em.createNativeQuery( ChromaJsonHelper.serializeDefinition( query ), String.class )
@@ -133,12 +134,50 @@ public class ChromaTest {
 	}
 
 	@Test
+	public void testNativeEntityQuery(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
+			// The key is the label of the column of the result, and the value the field, where empty means the label.
+			// The labels make the result match the columns of the entity
+			final ChromaGet query = new ChromaGet( "Article" );
+			query.addField( "id", "#id" );
+			query.addField( "title" );
+			query.addField( "rating" );
+			query.addField( "published" );
+			query.addField( "tags" );
+			query.addField( "content", "#document" );
+			query.addField( "content_vector", "#embedding" );
+			query.setWhere( "{\"title\":{\"$eq\":\"Chroma\"}}" );
+			final String json = ChromaJsonHelper.serializeDefinition( query );
+			assertTrue( json.contains( "\"fields\":{\"id\":\"#id\",\"title\":\"\"," ), json );
+			final Article article = em.createNativeQuery( json, Article.class ).getSingleResult();
+			assertEquals( 2L, article.id );
+			assertEquals( "Chroma", article.title );
+			assertEquals( 3, article.rating );
+			assertArrayEquals( new String[] { "vector", "search" }, article.tags );
+			assertEquals( "Chroma is a vector store for embeddings", article.document );
+			assertEquals( 3, article.embedding.length );
+
+			// The same field can be returned under different labels
+			final ChromaGet twice = new ChromaGet( "Article" );
+			twice.addField( "title" );
+			twice.addField( "name", "title" );
+			twice.setWhere( "{\"title\":{\"$eq\":\"Chroma\"}}" );
+			final Object[] row = em.createNativeQuery( ChromaJsonHelper.serializeDefinition( twice ), Object[].class )
+					.getSingleResult();
+			assertEquals( "Chroma", row[0] );
+			assertEquals( "Chroma", row[1] );
+		} );
+	}
+
+	@Test
 	public void testNativeQueryOnDocument(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			final ChromaGet query = new ChromaGet( "Article" );
 			// The long text column is stored as the Chroma document, not as metadata
 			// The id, the document and the embedding of a record have reserved names
-			query.setFields( List.of( "#id", "title", "#document" ) );
+			query.addField( "#id" );
+			query.addField( "title" );
+			query.addField( "#document" );
 			query.setWhere( "{\"#document\":{\"$contains\":\"vector store\"}}" );
 			final List<Object[]> results =
 					em.createNativeQuery( ChromaJsonHelper.serializeDefinition( query ), Object[].class )

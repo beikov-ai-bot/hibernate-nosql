@@ -5,14 +5,16 @@
 package org.hibernate.chroma.jdbc;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * A statement that returns records.
  */
 public abstract class AbstractChromaQuery extends AbstractChromaFilterableStatement {
 
-	private List<String> fields;
+	private Map<String, String> fields;
 	private boolean count;
 	private Long limit;
 	private Long offset;
@@ -33,23 +35,62 @@ public abstract class AbstractChromaQuery extends AbstractChromaFilterableStatem
 	}
 
 	/**
-	 * The columns to return. The special name {@value ChromaJsonHelper#DISTANCE_FIELD_PREFIX} followed by a
-	 * distance function name returns the distance of a nearest neighbor search.
-	 * When <code>null</code>, all columns that occur in the result are returned.
+	 * The fields to return by the label of the column of the result, in the order of the columns of the result.
+	 * An empty field means that the label is the name of the field.
+	 * <p>
+	 * A field is the name of a metadata key, {@value ChromaJsonHelper#ID_KEY}, {@value ChromaJsonHelper#EMBEDDING_KEY}
+	 * or {@value ChromaJsonHelper#DOCUMENT_KEY} for the id, the embedding or the document of a record,
+	 * or {@value ChromaJsonHelper#DISTANCE_FIELD_PREFIX} followed by a distance function name
+	 * for the distance of a nearest neighbor search.
+	 * When <code>null</code>, everything that occurs in the result is returned.
 	 */
-	public List<String> getFields() {
+	public Map<String, String> getFields() {
 		return fields;
 	}
 
-	public void setFields(List<String> fields) {
+	public void setFields(Map<String, String> fields) {
 		this.fields = fields;
 	}
 
+	/**
+	 * Adds a field, whose name is the label of its column in the result.
+	 */
 	public void addField(String field) {
+		addField( field, "" );
+	}
+
+	/**
+	 * Adds a field under the given label of its column in the result.
+	 */
+	public void addField(String label, String field) {
 		if ( fields == null ) {
-			fields = new ArrayList<>();
+			fields = new LinkedHashMap<>();
 		}
-		fields.add( field );
+		if ( fields.putIfAbsent( label, field == null ? "" : field ) != null ) {
+			throw new IllegalArgumentException( "The label [" + label + "] was already added" );
+		}
+	}
+
+	/**
+	 * The labels of the columns of the result, or <code>null</code> if there are no fields.
+	 */
+	public List<String> fieldLabels() {
+		return fields == null ? null : new ArrayList<>( fields.keySet() );
+	}
+
+	/**
+	 * The names of the fields in the order of the columns of the result, or <code>null</code> if there are no fields.
+	 */
+	public List<String> fieldNames() {
+		if ( fields == null ) {
+			return null;
+		}
+		final List<String> names = new ArrayList<>( fields.size() );
+		for ( Map.Entry<String, String> entry : fields.entrySet() ) {
+			final String field = entry.getValue();
+			names.add( field == null || field.isEmpty() ? entry.getKey() : field );
+		}
+		return names;
 	}
 
 	/**

@@ -559,7 +559,7 @@ public class ChromaConnection implements Connection {
 			return new QueryResult( countFields( definition ), List.<Object[]>of( new Object[] { count } ) );
 		}
 		if ( ids != null && ids.isEmpty() ) {
-			return new QueryResult( definition.getFields() == null ? List.of() : definition.getFields(), List.of() );
+			return new QueryResult( definition.getFields() == null ? List.of() : definition.fieldLabels(), List.of() );
 		}
 		final JsonObject body = new JsonObject();
 		if ( ids != null ) {
@@ -597,7 +597,7 @@ public class ChromaConnection implements Connection {
 			throw new SQLException( "A nearest neighbor search requires a query embedding" );
 		}
 		if ( ids != null && ids.isEmpty() ) {
-			return new QueryResult( definition.getFields() == null ? List.of() : definition.getFields(), List.of() );
+			return new QueryResult( definition.getFields() == null ? List.of() : definition.fieldLabels(), List.of() );
 		}
 		final long offset = definition.getOffset() == null ? 0 : definition.getOffset();
 		boolean prefixFilter = true;
@@ -648,7 +648,7 @@ public class ChromaConnection implements Connection {
 	private static List<String> countFields(AbstractChromaQuery definition) {
 		return definition.getFields() == null || definition.getFields().isEmpty()
 				? List.of( "count" )
-				: definition.getFields();
+				: definition.fieldLabels();
 	}
 
 	private static JsonArray array(JsonObject response, String name) {
@@ -662,7 +662,7 @@ public class ChromaConnection implements Connection {
 
 	private static JsonArray include(AbstractChromaQuery definition, boolean distances) {
 		final JsonArray include = new JsonArray();
-		final List<String> fields = definition.getFields();
+		final List<String> fields = definition.fieldNames();
 		boolean metadatas = fields == null;
 		boolean documents = fields == null;
 		boolean embeddings = fields == null;
@@ -704,9 +704,15 @@ public class ChromaConnection implements Connection {
 			long offset,
 			Long limit,
 			Object[] parameterValues) throws SQLException {
-		List<String> fields = definition.getFields();
-		if ( fields == null ) {
-			// Without a field list, expose everything that was returned
+		// The fields, and the labels of the columns that they produce
+		final List<String> fields;
+		final List<String> labels;
+		if ( definition.getFields() != null ) {
+			fields = definition.fieldNames();
+			labels = definition.fieldLabels();
+		}
+		else {
+			// Without fields, expose everything that was returned
 			final TreeSet<String> metadataKeys = new TreeSet<>();
 			if ( metadatas != null ) {
 				for ( JsonElement metadata : metadatas ) {
@@ -720,6 +726,7 @@ public class ChromaConnection implements Connection {
 			fields.addAll( metadataKeys );
 			fields.add( DOCUMENT_KEY );
 			fields.add( EMBEDDING_KEY );
+			labels = fields;
 		}
 		// Determine what every field refers to upfront, to avoid comparing names for every row
 		final int fieldCount = fields.size();
@@ -814,7 +821,7 @@ public class ChromaConnection implements Connection {
 			}
 			rows.add( row );
 		}
-		return new QueryResult( fields, rows );
+		return new QueryResult( labels, rows );
 	}
 
 	private static boolean matches(
