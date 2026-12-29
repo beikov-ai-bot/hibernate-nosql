@@ -9,12 +9,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.onetoone.AbstractOneToOneEntity;
 import org.hibernate.basic.test.mapping.onetoone.OneToOneEntityFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @Entity
+@Table(name = "longidonetoonebidirentity")
 public class LongIdOneToOneBidirEntity extends AbstractOneToOneEntity<Long, SimpleLongIdOneToOneInverseEntity> {
 
 	public static final OneToOneEntityFactory<Long, LongIdOneToOneBidirEntity> FACTORY = new OneToOneEntityFactory<>() {

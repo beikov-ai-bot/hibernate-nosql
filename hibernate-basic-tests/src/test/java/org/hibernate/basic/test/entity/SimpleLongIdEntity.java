@@ -6,8 +6,10 @@ package org.hibernate.basic.test.entity;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(name = "simplelongidentity")
 public class SimpleLongIdEntity extends AbstractSimpleEntity<Long> {
 
 	public static final SimpleEntityFactory<Long, SimpleLongIdEntity> FACTORY = new SimpleEntityFactory<>() {

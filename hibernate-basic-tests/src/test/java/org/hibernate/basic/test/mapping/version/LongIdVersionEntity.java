@@ -6,8 +6,10 @@ package org.hibernate.basic.test.mapping.version;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(name = "longidversionentity")
 public class LongIdVersionEntity extends AbstractVersionEntity<Long> {
 
 	public static final VersionEntityFactory<Long, LongIdVersionEntity> FACTORY = new VersionEntityFactory<>() {

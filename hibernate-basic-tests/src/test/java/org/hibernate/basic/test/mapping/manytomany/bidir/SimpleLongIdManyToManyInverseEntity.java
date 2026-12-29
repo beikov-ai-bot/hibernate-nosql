@@ -7,6 +7,7 @@ package org.hibernate.basic.test.mapping.manytomany.bidir;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.entity.AbstractSimpleEntity;
 import org.hibernate.basic.test.entity.SimpleEntityFactory;
 
@@ -17,6 +18,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.fail;
 
 @Entity
+@Table(name = "simplelongidmanytomanyinverseentity")
 public class SimpleLongIdManyToManyInverseEntity extends AbstractSimpleEntity<Long> {
 
 	public static final SimpleEntityFactory<Long, SimpleLongIdManyToManyInverseEntity> FACTORY = new SimpleEntityFactory<>() {

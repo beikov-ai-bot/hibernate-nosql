@@ -6,10 +6,12 @@ package org.hibernate.basic.test.entity;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 import java.util.UUID;
 
 @Entity
+@Table(name = "simpleuuididentity")
 public class SimpleUuidIdEntity extends AbstractSimpleEntity<UUID> {
 
 	public static final SimpleEntityFactory<UUID, SimpleUuidIdEntity> FACTORY = new SimpleEntityFactory<>() {

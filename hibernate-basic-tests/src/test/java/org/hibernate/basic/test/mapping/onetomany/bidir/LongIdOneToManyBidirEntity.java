@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.onetomany.AbstractOneToManyEntity;
 import org.hibernate.basic.test.mapping.onetomany.OneToManyEntityFactory;
 
@@ -16,6 +17,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
+@Table(name = "longidonetomanybidirentity")
 public class LongIdOneToManyBidirEntity extends AbstractOneToManyEntity<Long, SimpleLongIdOneToManyInverseEntity> {
 
 	public static final OneToManyEntityFactory<Long, LongIdOneToManyBidirEntity> FACTORY = new OneToManyEntityFactory<>() {

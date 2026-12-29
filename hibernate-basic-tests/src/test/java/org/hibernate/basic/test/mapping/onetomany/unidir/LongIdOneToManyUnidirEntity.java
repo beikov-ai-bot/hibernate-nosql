@@ -10,6 +10,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.entity.SimpleLongIdEntity;
 import org.hibernate.basic.test.mapping.onetomany.AbstractOneToManyEntity;
 import org.hibernate.basic.test.mapping.onetomany.OneToManyEntityFactory;
@@ -18,6 +19,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
+@Table(name = "longidonetomanyunidirentity")
 public class LongIdOneToManyUnidirEntity extends AbstractOneToManyEntity<Long, SimpleLongIdEntity> {
 
 	public static final OneToManyEntityFactory<Long, LongIdOneToManyUnidirEntity> FACTORY = new OneToManyEntityFactory<>() {

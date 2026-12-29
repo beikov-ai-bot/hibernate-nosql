@@ -5,11 +5,13 @@
 package org.hibernate.basic.test.mapping.inheritance.joined;
 
 import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.inheritance.AbstractInheritanceEntity;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @Entity
+@Table(name = "longidjoinedentitysub1")
 public class LongIdJoinedEntitySub1 extends LongIdJoinedEntity {
 
 	private Integer sub1Value;

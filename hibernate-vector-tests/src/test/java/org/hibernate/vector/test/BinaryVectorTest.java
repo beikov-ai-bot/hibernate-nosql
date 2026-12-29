@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Table;
 import jakarta.persistence.Tuple;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -198,6 +199,7 @@ public class BinaryVectorTest {
 	}
 
 	@Entity( name = "HammingVectorEntity" )
+	@Table( name = "hammingvectorentity" )
 	public static class HammingVectorEntity extends AbstractVectorEntity {
 
 		public HammingVectorEntity() {
@@ -209,6 +211,7 @@ public class BinaryVectorTest {
 	}
 
 	@Entity( name = "JaccardVectorEntity" )
+	@Table( name = "jaccardvectorentity" )
 	public static class JaccardVectorEntity extends AbstractVectorEntity {
 
 		public JaccardVectorEntity() {

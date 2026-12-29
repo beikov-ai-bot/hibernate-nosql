@@ -9,6 +9,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToMany;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.entity.SimpleLongIdEntity;
 import org.hibernate.basic.test.mapping.manytomany.AbstractManyToManyEntity;
 import org.hibernate.basic.test.mapping.manytomany.ManyToManyEntityFactory;
@@ -17,6 +18,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 @Entity
+@Table(name = "longidmanytomanyunidirentity")
 public class LongIdManyToManyUnidirEntity extends AbstractManyToManyEntity<Long, SimpleLongIdEntity> {
 
 	public static final ManyToManyEntityFactory<Long, LongIdManyToManyUnidirEntity> FACTORY = new ManyToManyEntityFactory<>() {

@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Table;
 import jakarta.persistence.Tuple;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -186,6 +187,7 @@ public class SparseIpFloatVectorTest {
 	}
 
 	@Entity( name = "IpVectorEntity" )
+	@Table( name = "ipvectorentity" )
 	public static class IpVectorEntity extends AbstractVectorEntity {
 
 		public IpVectorEntity() {

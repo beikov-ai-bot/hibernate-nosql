@@ -6,10 +6,12 @@ package org.hibernate.basic.test.mapping.basic;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 import java.util.UUID;
 
 @Entity
+@Table(name = "uuididbasicentity")
 public class UuidIdBasicEntity extends MappedSuperclassOfBasics<UUID> {
 
 	public static final MappedSuperclassOfBasicsFactory<UUID, UuidIdBasicEntity> FACTORY = new MappedSuperclassOfBasicsFactory<>() {

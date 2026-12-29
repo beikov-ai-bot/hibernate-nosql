@@ -7,6 +7,7 @@ package org.hibernate.vector.test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import jakarta.persistence.Tuple;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -217,6 +218,7 @@ public class SparseDoubleVectorTest {
 	}
 
 	@Entity( name = "VectorEntity" )
+	@Table( name = "vectorentity" )
 	public static class VectorEntity {
 
 		@Id

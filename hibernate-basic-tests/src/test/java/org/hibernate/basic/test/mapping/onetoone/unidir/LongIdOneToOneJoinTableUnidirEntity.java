@@ -10,11 +10,13 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.entity.SimpleLongIdEntity;
 import org.hibernate.basic.test.mapping.onetoone.AbstractOneToOneEntity;
 import org.hibernate.basic.test.mapping.onetoone.OneToOneEntityFactory;
 
 @Entity
+@Table(name = "longidonetoonejointableunidirentity")
 public class LongIdOneToOneJoinTableUnidirEntity extends AbstractOneToOneEntity<Long, SimpleLongIdEntity> {
 
 	public static final OneToOneEntityFactory<Long, LongIdOneToOneJoinTableUnidirEntity> FACTORY = new OneToOneEntityFactory<>() {

@@ -8,6 +8,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.MappedSuperclass;
+import jakarta.persistence.Table;
 import jakarta.persistence.Tuple;
 import org.hibernate.annotations.Array;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -386,6 +387,7 @@ public class FloatVectorTest {
 	}
 
 	@Entity( name = "IpVectorEntity" )
+	@Table( name = "ipvectorentity" )
 	public static class IpVectorEntity extends AbstractVectorEntity {
 
 		public IpVectorEntity() {
@@ -397,6 +399,7 @@ public class FloatVectorTest {
 	}
 
 	@Entity( name = "CosineVectorEntity" )
+	@Table( name = "cosinevectorentity" )
 	public static class CosineVectorEntity extends AbstractVectorEntity {
 
 		public CosineVectorEntity() {
@@ -408,6 +411,7 @@ public class FloatVectorTest {
 	}
 
 	@Entity( name = "L1VectorEntity" )
+	@Table( name = "l1vectorentity" )
 	public static class L1VectorEntity extends AbstractVectorEntity {
 
 		public L1VectorEntity() {
@@ -419,6 +423,7 @@ public class FloatVectorTest {
 	}
 
 	@Entity( name = "L2VectorEntity" )
+	@Table( name = "l2vectorentity" )
 	public static class L2VectorEntity extends AbstractVectorEntity {
 
 		public L2VectorEntity() {

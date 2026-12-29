@@ -172,7 +172,7 @@ public class CrudTest {
 		assertEquals( expected.theUuid, actual.theUuid );
 	}
 
-	@Entity("SimpleEntity")
+	@Entity("simpleentity")
 	public static class SimpleEntity {
 		@Id("id")
 		String id;

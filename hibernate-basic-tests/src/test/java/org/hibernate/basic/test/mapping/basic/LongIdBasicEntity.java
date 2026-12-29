@@ -6,8 +6,10 @@ package org.hibernate.basic.test.mapping.basic;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(name = "longidbasicentity")
 public class LongIdBasicEntity extends MappedSuperclassOfBasics<Long> {
 
 	public static final MappedSuperclassOfBasicsFactory<Long, LongIdBasicEntity> FACTORY = new MappedSuperclassOfBasicsFactory<>() {

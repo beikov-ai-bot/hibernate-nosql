@@ -10,9 +10,11 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.entity.SimpleLongIdEntity;
 
 @Entity
+@Table(name = "longidmanytoonejointableentity")
 public class LongIdManyToOneJoinTableEntity extends AbstractManyToOneEntity<Long, SimpleLongIdEntity> {
 
 	public static final ManyToOneEntityFactory<Long, LongIdManyToOneJoinTableEntity> FACTORY = new ManyToOneEntityFactory<>() {

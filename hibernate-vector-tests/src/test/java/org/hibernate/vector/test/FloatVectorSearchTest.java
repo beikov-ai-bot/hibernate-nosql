@@ -7,6 +7,7 @@ package org.hibernate.vector.test;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import jakarta.persistence.Tuple;
 import org.hibernate.Length;
 import org.hibernate.Session;
@@ -232,6 +233,7 @@ public class FloatVectorSearchTest {
 	}
 
 	@Entity(name = "CosineVectorEntity")
+	@Table(name = "cosinevectorentity")
 	public static class CosineVectorEntity {
 
 		@Id

@@ -6,9 +6,11 @@ package org.hibernate.basic.test.mapping.primarykey.basic;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.primarykey.AbstractPrimaryKeyEntity;
 
 @Entity
+@Table(name = "longidprimarykeyentity")
 public class LongIdPrimaryKeyEntity extends AbstractPrimaryKeyEntity<Long> {
 
 	@Id

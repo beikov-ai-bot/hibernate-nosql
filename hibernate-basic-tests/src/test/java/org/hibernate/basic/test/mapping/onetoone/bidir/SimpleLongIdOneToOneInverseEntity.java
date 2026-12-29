@@ -8,12 +8,14 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.entity.AbstractSimpleEntity;
 import org.hibernate.basic.test.entity.SimpleEntityFactory;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @Entity
+@Table(name = "simplelongidonetooneinverseentity")
 public class SimpleLongIdOneToOneInverseEntity extends AbstractSimpleEntity<Long> {
 
 	public static final SimpleEntityFactory<Long, SimpleLongIdOneToOneInverseEntity> FACTORY = new SimpleEntityFactory<>() {

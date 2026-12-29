@@ -8,9 +8,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.primarykey.AbstractPrimaryKeyEntity;
 
 @Entity
+@Table(name = "sequencelongidprimarykeyentity")
 public class SequenceLongIdPrimaryKeyEntity extends AbstractPrimaryKeyEntity<Long> {
 
 	@Id

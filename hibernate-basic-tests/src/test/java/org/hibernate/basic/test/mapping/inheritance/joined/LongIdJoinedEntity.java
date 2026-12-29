@@ -8,10 +8,12 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Inheritance;
 import jakarta.persistence.InheritanceType;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.inheritance.AbstractInheritanceEntity;
 import org.hibernate.basic.test.mapping.inheritance.InheritanceEntityFactory;
 
 @Entity
+@Table(name = "longidjoinedentity")
 @Inheritance(strategy = InheritanceType.JOINED)
 public abstract class LongIdJoinedEntity extends AbstractInheritanceEntity<Long> {
 

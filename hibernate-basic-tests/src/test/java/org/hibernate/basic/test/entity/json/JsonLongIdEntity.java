@@ -6,8 +6,10 @@ package org.hibernate.basic.test.entity.json;
 
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 @Entity
+@Table(name = "jsonlongidentity")
 public class JsonLongIdEntity extends AbstractJsonEntity<Long> {
 
 	public static final JsonEntityFactory<Long, JsonLongIdEntity> FACTORY = new JsonEntityFactory<>() {

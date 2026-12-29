@@ -6,9 +6,11 @@ package org.hibernate.basic.test.mapping.primarykey.composite;
 
 import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 import org.hibernate.basic.test.mapping.primarykey.AbstractPrimaryKeyEntity;
 
 @Entity
+@Table(name = "compositelongidprimarykeyentity")
 public class CompositeLongIdPrimaryKeyEntity
 		extends AbstractPrimaryKeyEntity<CompositeLongIdPrimaryKeyEntityId> {
 
