@@ -1278,23 +1278,38 @@ public class MilvusSqlAstTranslator<T extends JdbcOperation> extends AbstractSql
 	private List<Expression> determineIdValues(Predicate predicate, boolean required) {
 		final List<Expression> idsValues;
 		final Expression lhs;
+		// Only positive predicates (=, IS NOT DISTINCT FROM, IN) can be transformed to an id list lookup.
+		// Negated variants (<>, IS DISTINCT FROM, NOT IN) have to be rendered as a regular filter.
+		final boolean idLookup;
 		if ( predicate instanceof ComparisonPredicate comparisonPredicate ) {
 			lhs = comparisonPredicate.getLeftHandExpression();
 			idsValues = List.of( comparisonPredicate.getRightHandExpression() );
+			idLookup = switch ( comparisonPredicate.getOperator() ) {
+				case EQUAL, NOT_DISTINCT_FROM -> true;
+				default -> false;
+			};
 		}
 		else if ( predicate instanceof InListPredicate inListPredicate ) {
 			lhs = inListPredicate.getTestExpression();
 			idsValues = inListPredicate.getListExpressions();
+			idLookup = !inListPredicate.isNegated();
 		}
 		else if ( predicate instanceof InArrayPredicate inArrayPredicate ) {
 			lhs = inArrayPredicate.getTestExpression();
 			idsValues = List.of( inArrayPredicate.getArrayParameter() );
+			idLookup = !inArrayPredicate.isNegated();
 		}
 		else {
 			if ( !required ) {
 				return null;
 			}
 			throw new UnsupportedOperationException( "Unsupported predicate type for by id predicate: " + predicate );
+		}
+		if ( !idLookup ) {
+			if ( required ) {
+				throw new UnsupportedOperationException( "Unsupported operator for by id predicate: " + predicate );
+			}
+			return null;
 		}
 		final ColumnReference columnReference = lhs.getColumnReference();
 		if ( columnReference == null || !isPrimaryKey( columnReference ) ){
