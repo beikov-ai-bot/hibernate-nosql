@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 		)
 )
 @RequiresDialectFeature(feature = DialectFeatureChecks.SupportsSparseFloatVectorType.class)
+@RequiresDialectFeature(feature = VectorDialectFeatureChecks.SupportsSparseVectorStorage.class)
 @SkipForDialect(dialectClass = PostgresPlusDialect.class, reason = "Test database does not have the extension enabled")
 public class SparseIpFloatVectorTest {
 

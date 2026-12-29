@@ -16,6 +16,7 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.boot.spi.AdditionalMappingContributor;
 import org.hibernate.dialect.MySQLDialect;
 import org.hibernate.dialect.PostgresPlusDialect;
+import org.hibernate.nosql.testing.BasicDialectFeatureChecks;
 import org.hibernate.nosql.testing.EventualConsistentTestHelper;
 import org.hibernate.nosql.testing.IndexAdditionalMappingContributor;
 import org.hibernate.testing.orm.junit.BootstrapServiceRegistry;
@@ -157,6 +158,7 @@ public class FloatVectorSearchTest {
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsLike.class)
 	public void testPatternFilter(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( List.of( "Hibernate" ), titles( em, "where e.document like '%Java%'" ) );
@@ -171,6 +173,13 @@ public class FloatVectorSearchTest {
 			assertEquals( List.of( "Chroma", "Hibernate" ),
 					titles( em, "where cosine_distance(e.embedding, :vec) < 0.5" ) );
 			assertEquals( List.of( "Draft" ), titles( em, "where cosine_distance(e.embedding, :vec) > 0.5" ) );
+		} );
+	}
+
+	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsLike.class)
+	public void testDistanceRestrictionWithPatternFilter(SessionFactoryScope scope) {
+		scope.inTransaction( em -> {
 			// Combined with a pattern and another restriction
 			final List<Tuple> results = em.createSelectionQuery(
 					SELECT + "where e.document like '% is %' and e.rating >= 3 and cosine_distance(e.embedding, :vec) < 0.05"

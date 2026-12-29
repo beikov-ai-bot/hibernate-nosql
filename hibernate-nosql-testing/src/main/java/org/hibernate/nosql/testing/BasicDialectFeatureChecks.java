@@ -3,6 +3,7 @@ package org.hibernate.nosql.testing;
 import org.hibernate.chroma.ChromaDialect;
 import org.hibernate.dialect.Dialect;
 import org.hibernate.milvus.MilvusDialect;
+import org.hibernate.pinecone.PineconeDialect;
 import org.hibernate.qdrant.QdrantDialect;
 import org.hibernate.weaviate.WeaviateDialect;
 import org.hibernate.sql.spi.StringBuilderSqlAppender;
@@ -29,8 +30,10 @@ public final class BasicDialectFeatureChecks {
 			// Chroma only supports 64-bit integer and floating point numbers
 			// Qdrant only supports 64-bit integer and floating point numbers
 			// Weaviate only supports integers up to 2^53 and 64-bit floating point numbers
+			// Pinecone stores every number as 64-bit floating point number
 			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
-					&& !(dialect instanceof WeaviateDialect);
+					&& !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -40,8 +43,10 @@ public final class BasicDialectFeatureChecks {
 			// Milvus and Chroma only support a single primary key
 			// Qdrant only supports a single integer or UUID as id of a point
 			// Weaviate only supports a single integer or UUID as id of an object
+			// Pinecone only supports a single string as id of a record
 			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
-					&& !(dialect instanceof WeaviateDialect);
+					&& !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -51,8 +56,10 @@ public final class BasicDialectFeatureChecks {
 			// Milvus and Chroma do not support joins
 			// Qdrant does not support joins
 			// Weaviate does not support joins
+			// Pinecone does not support joins
 			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
-					&& !(dialect instanceof WeaviateDialect);
+					&& !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -72,7 +79,9 @@ public final class BasicDialectFeatureChecks {
 			// Chroma does not support join tables or collection tables at all
 			// Qdrant does not support join tables or collection tables at all
 			// Weaviate does not support join tables or collection tables at all
-			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
+			// Pinecone does not support join tables or collection tables at all
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -83,7 +92,9 @@ public final class BasicDialectFeatureChecks {
 			// and has no means to model the composite key of a collection table
 			// Qdrant has no means to model the composite key of a collection table
 			// Weaviate has no means to model the composite key of a collection table
-			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
+			// Pinecone has no means to model the composite key of a collection table
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -110,8 +121,10 @@ public final class BasicDialectFeatureChecks {
 			// Chroma does not report whether an update affected a record
 			// Qdrant does not report whether an update with a filter affected a point
 			// Weaviate can only update an object by id, so a version check would not be atomic
+			// Pinecone can only replace a record by id, so a version check would not be atomic
 			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
-					&& !(dialect instanceof WeaviateDialect);
+					&& !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -122,8 +135,10 @@ public final class BasicDialectFeatureChecks {
 			// Chroma only allows selecting columns and the distance of a vector search
 			// Qdrant only allows selecting columns and the distance of a vector search
 			// Weaviate only allows selecting columns and the distance of a vector search
+			// Pinecone only allows selecting columns and the distance of a vector search
 			return !(dialect instanceof MilvusDialect) && !(dialect instanceof ChromaDialect) && !(dialect instanceof QdrantDialect)
-					&& !(dialect instanceof WeaviateDialect);
+					&& !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -149,7 +164,25 @@ public final class BasicDialectFeatureChecks {
 			// Milvus has no case-insensitive pattern matching and can't apply functions to a column
 			// Qdrant has no case-insensitive pattern matching
 			// Weaviate has no case-insensitive pattern matching
-			return !(dialect instanceof MilvusDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect);
+			// Pinecone has no pattern matching
+			return !(dialect instanceof MilvusDialect) && !(dialect instanceof QdrantDialect) && !(dialect instanceof WeaviateDialect)
+					&& !(dialect instanceof PineconeDialect);
+		}
+	}
+
+	public static class SupportsLike implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Pinecone has no pattern matching
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof PineconeDialect);
+		}
+	}
+
+	public static class SupportsIdFilters implements DialectFeatureCheck {
+		@Override
+		public boolean apply(Dialect dialect) {
+			// Chroma and Pinecone can only select records by a list of ids, but can't filter by id otherwise
+			return !(dialect instanceof ChromaDialect) && !(dialect instanceof PineconeDialect);
 		}
 	}
 
@@ -166,7 +199,9 @@ public final class BasicDialectFeatureChecks {
 		@Override
 		public boolean apply(Dialect dialect) {
 			// Qdrant only supports matching a whole string, a prefix or a substring
-			return !(dialect instanceof QdrantDialect);
+			// Pinecone has no pattern matching
+			return !(dialect instanceof QdrantDialect)
+					&& !(dialect instanceof PineconeDialect);
 		}
 	}
 

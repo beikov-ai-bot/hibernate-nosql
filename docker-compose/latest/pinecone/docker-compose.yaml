@@ -1,0 +1,13 @@
+services:
+  pinecone:
+    container_name: pinecone
+    # Pinecone Local, the emulator of Pinecone, which only implements the Vectors API and is only published for amd64
+    image: ${PINECONE_IMAGE:-ghcr.io/pinecone-io/pinecone-local:latest@sha256:0f944585830a30c37260ac6534c7c206280490947e1ddbb716474166b517b6c7}
+    platform: linux/amd64
+    environment:
+      PORT: 5080
+      # The host that the emulator reports for an index, which the tests then connect to
+      PINECONE_HOST: 127.0.0.1
+    ports:
+      # The emulator serves every index on its own port, starting with 5081, and uses the port of a deleted index again
+      - "5080-5180:5080-5180"

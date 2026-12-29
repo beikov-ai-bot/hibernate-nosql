@@ -158,56 +158,67 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 	// ---- Negated predicates (HNSQL-23) ----
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqual(SessionFactoryScope scope) {
 		assertEquals( setOf( b, c ), hql( scope, "e.id <> :id", (q, x) -> q.setParameter( "id", a ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqualBangSyntax(SessionFactoryScope scope) {
 		assertEquals( setOf( b, c ), hql( scope, "e.id != :id", (q, x) -> q.setParameter( "id", a ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqualCriteria(SessionFactoryScope scope) {
 		assertEquals( setOf( b, c ), criteria( scope, (cb, root) -> cb.notEqual( root.get( "id" ), a ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqualNonExisting(SessionFactoryScope scope) {
 		assertEquals( setOf( a, b, c ), hql( scope, "e.id <> :id", (q, x) -> q.setParameter( "id", nonExisting ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotIn(SessionFactoryScope scope) {
 		assertEquals( setOf( c ), hql( scope, "e.id not in (:a, :b)", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotInSingleElement(SessionFactoryScope scope) {
 		assertEquals( setOf( b, c ), hql( scope, "e.id not in (:a)", (q, x) -> q.setParameter( "a", a ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotInAllIds(SessionFactoryScope scope) {
 		assertEquals( setOf(), hql( scope, "e.id not in :ids", (q, x) -> q.setParameter( "ids", List.of( a, b, c ) ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotInCollectionParameter(SessionFactoryScope scope) {
 		assertEquals( setOf( c ), hql( scope, "e.id not in :ids", (q, x) -> q.setParameter( "ids", List.of( a, b ) ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotInNonExisting(SessionFactoryScope scope) {
 		assertEquals( setOf( a, b, c ), hql( scope, "e.id not in :ids", (q, x) -> q.setParameter( "ids", List.of( nonExisting ) ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotInCriteria(SessionFactoryScope scope) {
 		assertEquals( setOf( c ), criteria( scope, (cb, root) -> cb.not( root.get( "id" ).in( a, b ) ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testIsDistinctFrom(SessionFactoryScope scope) {
 		assertEquals( setOf( b, c ), hql( scope, "e.id is distinct from :id", (q, x) -> q.setParameter( "id", a ) ) );
 	}
@@ -215,21 +226,25 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 	// ---- Negation applied from the outside ----
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotOfEqual(SessionFactoryScope scope) {
 		assertEquals( setOf( b, c ), hql( scope, "not (e.id = :id)", (q, x) -> q.setParameter( "id", a ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotOfNotEqual(SessionFactoryScope scope) {
 		assertEquals( setOf( a ), hql( scope, "not (e.id <> :id)", (q, x) -> q.setParameter( "id", a ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotOfIn(SessionFactoryScope scope) {
 		assertEquals( setOf( c ), hql( scope, "not (e.id in (:a, :b))", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotOfNotIn(SessionFactoryScope scope) {
 		assertEquals( setOf( a, b ), hql( scope, "not (e.id not in (:a, :b))", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
@@ -237,32 +252,38 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 	// ---- Combination with other predicates ----
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testOrOfEquals(SessionFactoryScope scope) {
 		assertEquals( setOf( a, b ), hql( scope, "e.id = :a or e.id = :b", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testEqualAndNotEqual(SessionFactoryScope scope) {
 		assertEquals( setOf( a ), hql( scope, "e.id = :a and e.id <> :b", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqualAndNotEqual(SessionFactoryScope scope) {
 		assertEquals( setOf( c ), hql( scope, "e.id <> :a and e.id <> :b", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqualOrNotEqual(SessionFactoryScope scope) {
 		assertEquals( setOf( a, b, c ), hql( scope, "e.id <> :a or e.id <> :b", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotInAndNonIdPredicate(SessionFactoryScope scope) {
 		assertEquals( setOf( c ), hql( scope, "e.id not in (:a, :b) and e.name = 'C'", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 		assertEquals( setOf(), hql( scope, "e.id not in (:a, :b) and e.name = 'A'", (q, x) -> q.setParameter( "a", a ).setParameter( "b", b ) ) );
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testNotEqualAndNonIdPredicate(SessionFactoryScope scope) {
 		assertEquals( setOf( b ), hql( scope, "e.id <> :a and e.name = 'B'", (q, x) -> q.setParameter( "a", a ) ) );
 	}
@@ -300,6 +321,7 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testDeleteNotEqual(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( 2, em.createMutationQuery( "delete from " + entityName() + " e where e.id <> :id" )
@@ -309,6 +331,7 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testDeleteNotIn(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( 1, em.createMutationQuery( "delete from " + entityName() + " e where e.id not in :ids" )
@@ -318,6 +341,7 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 	}
 
 	@Test
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testDeleteIsDistinctFrom(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( 2, em.createMutationQuery( "delete from " + entityName() + " e where e.id is distinct from :id" )
@@ -328,6 +352,7 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 
 	@Test
 	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsPartialUpdate.class)
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testUpdateNotEqual(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( 2, em.createMutationQuery( "update " + entityName() + " e set e.name = 'updated' where e.id <> :id" )
@@ -339,6 +364,7 @@ public abstract class AbstractIdPredicateTest<ID, T extends AbstractSimpleEntity
 
 	@Test
 	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsPartialUpdate.class)
+	@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsIdFilters.class)
 	public void testUpdateNotIn(SessionFactoryScope scope) {
 		scope.inTransaction( em -> {
 			assertEquals( 1, em.createMutationQuery( "update " + entityName() + " e set e.name = 'updated' where e.id not in :ids" )

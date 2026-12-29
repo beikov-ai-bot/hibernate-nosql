@@ -47,6 +47,33 @@ ext {
                     'connection.init_sql' : '',
                     'hibernate.dialect.native_param_markers' : 'true'
             ],
+            pinecone : [
+                    'db.dialect' : 'org.hibernate.pinecone.PineconeDialect',
+                    'jdbc.driver': 'org.hibernate.pinecone.jdbc.internal.PineconeDriver',
+                    // The password is the API key, which Pinecone Local does not check
+                    'jdbc.user'  : '',
+                    'jdbc.pass'  : 'pclocal',
+                    // Pinecone Local only implements the Vectors API and does not use TLS.
+                    // Use the IPv4 loopback address by default, since the container ports are only published for IPv4
+                    'jdbc.url'   : 'jdbc:pinecone://' + ( dbHost == 'localhost' ? '127.0.0.1' : dbHost ) + ':5080?api=vectors&secure=false&indexCache=false',
+                    'jdbc.datasource' : 'org.hibernate.pinecone.jdbc.internal.PineconeDriver',
+                    'connection.init_sql' : '',
+                    'hibernate.dialect.native_param_markers' : 'true'
+            ],
+            pinecone_documents : [
+                    'db.dialect' : 'org.hibernate.pinecone.PineconeDialect',
+                    'jdbc.driver': 'org.hibernate.pinecone.jdbc.internal.PineconeDriver',
+                    // The password is the API key, which the stand-in does not check
+                    'jdbc.user'  : '',
+                    'jdbc.pass'  : 'pclocal',
+                    // The stand-in for the Documents API of the hibernate-pinecone tests, which has to be started
+                    // through the main method of FakePineconeServer. The null predicate tests on a long text column
+                    // fail with it, since the Documents API can't filter by the text fields of a schema
+                    'jdbc.url'   : 'jdbc:pinecone://' + ( dbHost == 'localhost' ? '127.0.0.1' : dbHost ) + ':5079?secure=false&indexCache=false',
+                    'jdbc.datasource' : 'org.hibernate.pinecone.jdbc.internal.PineconeDriver',
+                    'connection.init_sql' : '',
+                    'hibernate.dialect.native_param_markers' : 'true'
+            ],
             qdrant : [
                     'db.dialect' : 'org.hibernate.qdrant.QdrantDialect',
                     'jdbc.driver': 'org.hibernate.qdrant.jdbc.internal.QdrantDriver',

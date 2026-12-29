@@ -8,6 +8,7 @@ description = 'Reporting module'
 ext {
     projectsToIncludeWhenAggregatingCoverage = [
             'hibernate-chroma',
+            'hibernate-pinecone',
             'hibernate-milvus',
             'hibernate-neo4j',
             'hibernate-qdrant',

@@ -160,6 +160,7 @@ updates:
       - "/docker-compose/latest/chroma"
       - "/docker-compose/latest/milvus"
       - "/docker-compose/latest/neo4j"
+      - "/docker-compose/latest/pinecone"
       - "/docker-compose/latest/qdrant"
       - "/docker-compose/latest/weaviate"
     schedule:

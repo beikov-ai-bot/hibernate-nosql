@@ -11,6 +11,7 @@ description = 'Support for testing Hibernate ORM functionality for NoSQL databas
 
 dependencies {
     implementation project( ':hibernate-chroma' )
+    implementation project( ':hibernate-pinecone' )
     implementation project( ':hibernate-milvus' )
     implementation project( ':hibernate-qdrant' )
     implementation project( ':hibernate-weaviate' )

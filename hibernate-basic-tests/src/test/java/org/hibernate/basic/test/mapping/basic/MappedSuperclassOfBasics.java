@@ -562,8 +562,8 @@ public abstract class MappedSuperclassOfBasics<ID> {
 		setTheShort( Short.MAX_VALUE );
 		setTheInteger( Integer.MAX_VALUE );
 		setTheLong( DialectTestValues.maxLong() );
-		setTheFloat( Float.MAX_VALUE );
-		setTheDouble( Double.MAX_VALUE );
+		setTheFloat( DialectTestValues.maxFloat() );
+		setTheDouble( DialectTestValues.maxDouble() );
 		setTheBoolean( true );
 		setTheNumericBoolean( true );
 		setTheStringBoolean( true );

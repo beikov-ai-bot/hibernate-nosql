@@ -41,6 +41,7 @@ jobs:
       # neo4j tests the graph database integration.
       # milvus tests the vector database integration (two versions).
       # chroma tests the vector store integration.
+      # pinecone tests the vector database integration against the Pinecone Local emulator.
       # qdrant tests the vector database integration.
       # weaviate tests the vector database integration.
       #
@@ -60,6 +61,8 @@ jobs:
             "runner-property": "RUNNER_DB_MILVUS" },
           { "name": "chroma", "rdbms": "chroma",
             "runner-property": "RUNNER_DB_CHROMA" },
+          { "name": "pinecone", "rdbms": "pinecone",
+            "runner-property": "RUNNER_DB_PINECONE" },
           { "name": "qdrant", "rdbms": "qdrant",
             "runner-property": "RUNNER_DB_QDRANT" },
           { "name": "weaviate", "rdbms": "weaviate",

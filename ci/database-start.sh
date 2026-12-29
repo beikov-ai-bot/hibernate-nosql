@@ -8,6 +8,8 @@ elif [ "$RDBMS" == 'neo4j_5_26' ]; then
   bash $DIR/../db.sh neo4j_5_26
 elif [ "$RDBMS" == 'chroma' ]; then
   bash $DIR/../db.sh chroma
+elif [ "$RDBMS" == 'pinecone' ]; then
+  bash $DIR/../db.sh pinecone
 elif [ "$RDBMS" == 'qdrant' ]; then
   bash $DIR/../db.sh qdrant
 elif [ "$RDBMS" == 'weaviate' ]; then

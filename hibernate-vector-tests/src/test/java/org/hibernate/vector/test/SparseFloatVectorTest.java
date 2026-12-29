@@ -15,6 +15,7 @@ import org.hibernate.boot.spi.AdditionalMappingContributor;
 import org.hibernate.dialect.PostgreSQLDialect;
 import org.hibernate.dialect.PostgresPlusDialect;
 import org.hibernate.milvus.MilvusDialect;
+import org.hibernate.pinecone.PineconeDialect;
 import org.hibernate.qdrant.QdrantDialect;
 import org.hibernate.nosql.testing.EventualConsistentTestHelper;
 import org.hibernate.nosql.testing.IndexAdditionalMappingContributor;
@@ -58,6 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 @SkipForDialect(dialectClass = PostgresPlusDialect.class, reason = "Test database does not have the extension enabled")
 @SkipForDialect(dialectClass = MilvusDialect.class, reason = "Milvus requires an IP or BM25 index, which is done via SparseIpFloatVectorTest")
 @SkipForDialect(dialectClass = QdrantDialect.class, reason = "Qdrant only supports the inner product for sparse vectors, which is done via SparseIpFloatVectorTest")
+@SkipForDialect(dialectClass = PineconeDialect.class, reason = "Pinecone only supports the inner product for sparse vectors, which is done via SparseIpFloatVectorTest")
 public class SparseFloatVectorTest {
 
 	private static final float[] V1 = new float[]{ 0, 2, 3 };

@@ -81,6 +81,9 @@ dependencies {
     else if ( db.startsWith( 'chroma' ) ) {
         testRuntimeOnly project(":hibernate-chroma")
     }
+    else if ( db.startsWith( 'pinecone' ) ) {
+        testRuntimeOnly project(":hibernate-pinecone")
+    }
     else if ( db.startsWith( 'qdrant' ) ) {
         testRuntimeOnly libs.jdbc.qdrant
         testRuntimeOnly project(":hibernate-qdrant")

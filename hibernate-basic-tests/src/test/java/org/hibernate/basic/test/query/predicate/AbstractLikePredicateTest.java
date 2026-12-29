@@ -22,6 +22,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 /**
  * Tests pattern matching on the {@code document} column, which is the only column that document stores can match.
  */
+@RequiresDialectFeature(feature = BasicDialectFeatureChecks.SupportsLike.class)
 public abstract class AbstractLikePredicateTest<ID, T extends MappedSuperclassOfArticle<ID>>
 		extends AbstractArticleTest<ID, T> {
 

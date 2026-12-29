@@ -144,6 +144,17 @@ chroma_1_5() {
 
 ###############################################################################
 
+pinecone() {
+  pinecone_local
+}
+
+pinecone_local() {
+    compose_down "pinecone"
+    compose_up "latest/pinecone/docker-compose.yaml"
+}
+
+###############################################################################
+
 milvus() {
   milvus_3_0
 }
@@ -221,6 +232,8 @@ if [ -z ${1} ]; then
     echo -e "\tmilvus"
     echo -e "\tmilvus_3_0"
     echo -e "\tmilvus_2_6"
+    echo -e "\tpinecone"
+    echo -e "\tpinecone_local"
     echo -e "\tqdrant"
     echo -e "\tqdrant_1_21"
     echo -e "\tweaviate"

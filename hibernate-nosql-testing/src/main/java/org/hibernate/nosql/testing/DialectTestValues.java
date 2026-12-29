@@ -4,6 +4,8 @@
  */
 package org.hibernate.nosql.testing;
 
+import org.hibernate.dialect.Dialect;
+import org.hibernate.pinecone.PineconeDialect;
 import org.hibernate.testing.orm.junit.DialectContext;
 import org.hibernate.weaviate.WeaviateDialect;
 
@@ -12,7 +14,8 @@ import org.hibernate.weaviate.WeaviateDialect;
  */
 public final class DialectTestValues {
 
-	// Weaviate transfers an integer as 64-bit float, so it only represents integers up to 2^53 exactly
+	// Weaviate transfers an integer as 64-bit float, so it only represents integers up to 2^53 exactly.
+	// Pinecone stores every number as 64-bit float
 	private static final long MAX_EXACT_DOUBLE_INTEGER = 1L << 53;
 
 	private DialectTestValues() {
@@ -22,14 +25,35 @@ public final class DialectTestValues {
 	 * The smallest long that the datastore under test can store.
 	 */
 	public static long minLong() {
-		return DialectContext.getDialect() instanceof WeaviateDialect ? -MAX_EXACT_DOUBLE_INTEGER : Long.MIN_VALUE;
+		return hasDoubleIntegers() ? -MAX_EXACT_DOUBLE_INTEGER : Long.MIN_VALUE;
 	}
 
 	/**
 	 * The biggest long that the datastore under test can store.
 	 */
 	public static long maxLong() {
-		return DialectContext.getDialect() instanceof WeaviateDialect ? MAX_EXACT_DOUBLE_INTEGER : Long.MAX_VALUE;
+		return hasDoubleIntegers() ? MAX_EXACT_DOUBLE_INTEGER : Long.MAX_VALUE;
+	}
+
+	private static boolean hasDoubleIntegers() {
+		final Dialect dialect = DialectContext.getDialect();
+		return dialect instanceof WeaviateDialect || dialect instanceof PineconeDialect;
+	}
+
+	/**
+	 * The biggest float that the datastore under test can store.
+	 */
+	public static float maxFloat() {
+		// Pinecone Local limits a number to the range of a 64-bit integer
+		return DialectContext.getDialect() instanceof PineconeDialect ? (float) ( 1L << 62 ) : Float.MAX_VALUE;
+	}
+
+	/**
+	 * The biggest double that the datastore under test can store.
+	 */
+	public static double maxDouble() {
+		// Pinecone Local limits a number to the range of a 64-bit integer
+		return DialectContext.getDialect() instanceof PineconeDialect ? (double) ( 1L << 62 ) : Double.MAX_VALUE;
 	}
 
 	/**

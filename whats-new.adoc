@@ -18,6 +18,13 @@ The new `hibernate-chroma` module provides a JDBC driver and a dialect for the h
 It supports CRUD operations, basic queries, vector search and hybrid search i.e. the combination of vector search
 with metadata or full-text filters. See the link:{userGuideBase}#chroma[User Guide] for details.
 
+== Pinecone support
+
+The new `hibernate-pinecone` module provides a JDBC driver and a dialect for the https://www.pinecone.io/[Pinecone] vector database.
+It supports CRUD operations, basic queries, vector search and hybrid search i.e. the combination of vector search
+with metadata filters, through both the Documents API and the Vectors API of Pinecone. With the Documents API,
+it also supports sparse vectors and full-text match functions on long text columns. See the link:{userGuideBase}#pinecone[User Guide] for details.
+
 == Qdrant support
 
 The new `hibernate-qdrant` module provides a JDBC driver and a dialect for the https://qdrant.tech/[Qdrant] vector database.

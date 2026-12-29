@@ -1,0 +1,35 @@
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * Copyright Red Hat Inc. and Hibernate Authors
+ */
+
+plugins {
+    id "local.publishing-java-module"
+}
+
+description = 'Hibernate\'s extensions for the Pinecone vector store'
+
+dependencies {
+    api project( ':hibernate-nosql-core' )
+    implementation libs.hibernate.vector
+
+    implementation libs.gson
+
+    testImplementation project( ':hibernate-nosql-testing' )
+    testImplementation libs.hibernate.testing
+}
+
+test {
+    include '**/**'
+}
+
+tasks.withType( JavaCompile ).configureEach {
+    // The JDBC driver talks to Pinecone through the JDK HttpClient,
+    // so allow that module in addition to the modules that the build limits compilation to
+    final int limitModulesIndex = options.compilerArgs.indexOf( '--limit-modules' )
+    if ( limitModulesIndex != -1 ) {
+        // The tests run against an in-memory stand-in for the Documents API, which uses the JDK HttpServer
+        final String modules = name == 'compileTestJava' ? ',java.net.http,jdk.httpserver' : ',java.net.http'
+        options.compilerArgs.set( limitModulesIndex + 1, options.compilerArgs.get( limitModulesIndex + 1 ) + modules )
+    }
+}

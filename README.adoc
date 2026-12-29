@@ -168,6 +168,10 @@ The following table illustrates a list of commands for various databases that ca
 |`./db.sh milvus`
 |`./gradlew test -Pdb=milvus`
 
+|Pinecone
+|`./db.sh pinecone`
+|`./gradlew test -Pdb=pinecone`
+
 |Qdrant
 |`./db.sh qdrant`
 |`./gradlew test -Pdb=qdrant`

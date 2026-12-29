@@ -7,6 +7,8 @@ include::Milvus.adoc[]
 
 include::Neo4j.adoc[]
 
+include::Pinecone.adoc[]
+
 include::Qdrant.adoc[]
 
 include::Weaviate.adoc[]

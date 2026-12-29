@@ -13,6 +13,7 @@ import org.hibernate.mapping.Index;
 import org.hibernate.mapping.PersistentClass;
 import org.hibernate.mapping.Table;
 import org.hibernate.milvus.MilvusDialect;
+import org.hibernate.pinecone.PineconeDialect;
 import org.hibernate.qdrant.QdrantDialect;
 import org.hibernate.weaviate.WeaviateDialect;
 
@@ -66,6 +67,9 @@ public class IndexAdditionalMappingContributor implements AdditionalMappingContr
 			return List.of( "ip", "cosine", "l2", "hamming", "jaccard" );
 		}
 		else if ( dialect instanceof ChromaDialect ) {
+			return List.of( "ip", "cosine", "l2" );
+		}
+		else if ( dialect instanceof PineconeDialect ) {
 			return List.of( "ip", "cosine", "l2" );
 		}
 		else if ( dialect instanceof QdrantDialect ) {

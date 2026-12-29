@@ -1,0 +1,499 @@
+[[pinecone]]
+=== Pinecone
+
+Pinecone is a managed vector database that stores records consisting of an id, a vector and schemaless metadata
+in indexes. The `hibernate-pinecone` artifact strives to support CRUD functionality, basic queries
+and common HQL/Criteria vector search queries, as well as hybrid search i.e. the combination of vector search with
+metadata filters.
+
+The hibernate-pinecone module implements the JDBC driver API on top of the Pinecone REST API.
+The driver class is `org.hibernate.pinecone.jdbc.internal.PineconeDriver` and uses the HTTP client of the JDK,
+so no additional native driver is needed.
+The JDBC URL format is `jdbc:pinecone://<host>[:<port>][?queryParam1=value1[&queryParam2=value2]*]`,
+where the host is the one of the Pinecone control plane i.e. `api.pinecone.io`.
+The driver looks up the host of every index that it accesses there. It supports the following query parameters:
+
+* `api` - `documents` (default) or `vectors`, the Pinecone API that the driver uses to access the records of an index,
+see <<pinecone-api>>
+* `apiVersion` - the version of the Pinecone API of the form `YYYY-MM`, which is sent with every request.
+Defaults to `2026-10` for the Documents API and to `2026-04` for the Vectors API. `2026-10` is the newest supported version.
+The driver reports it as the version of the database, so `2026-10` is the version 2026.10 for the dialect
+* `secure` - `true` (default) or `false` indicating whether to use `https` or `http` to connect to Pinecone
+* `namespace` - the namespace within the indexes that all records are stored in, which defaults to the default namespace
+* `cloud` and `region` - the cloud provider and the region in which schema generation creates serverless indexes,
+which default to `aws` and `us-east-1`
+* `deleteByFilter` - `native` or `emulated`, indicating whether a delete with a `where` clause is a single request,
+or selects the matching records first and then deletes them by id. Defaults to `native` for the Documents API
+and to `emulated` for the Vectors API, see <<pinecone-update-delete>>
+* `indexCache` - `true` (default) or `false` indicating whether the driver caches the description of an index,
+which tells the host of the index. The cache is shared by all connections to the same control plane.
+Without it, every statement first looks up the index with an additional request.
+
+The JDBC password is the API key, which is sent as `Api-Key` header. The JDBC user is not used.
+
+The short name `Pinecone` will automatically resolve to the dialect class `org.hibernate.pinecone.PineconeDialect` when
+configured for the `hibernate.dialect` configuration property, but note that the `PineconeDialect` will be automatically
+selected through the `DialectResolver` contract, unless `hibernate.boot.allow_jdbc_metadata_access` is set to `false`.
+
+[[pinecone-api]]
+==== Pinecone APIs
+
+Pinecone has two APIs to access the records of an index, and an index can only be accessed through the API
+that matches the kind of the index:
+
+* The Documents API, which was introduced with the API version `2026-07`, accesses indexes that have a schema.
+A document consists of an id and fields. The fields that the schema declares, like the dense vector
+and the text fields, are the data of a document, and all other fields are metadata
+* The Vectors API accesses indexes that have a single dense vector of a fixed dimension and metric.
+A record consists of an id, the vector and metadata
+
+The `api` parameter of the JDBC URL selects the API. Schema generation creates the kind of index that matches it,
+and accessing an index that requires the other API fails with a message that says so.
+
+|===
+| |Documents API |Vectors API
+
+|Long text column
+|Text field of the schema with up to 100 KB, which can't be used in a filter
+|Metadata, which is limited to 40 KB per record
+
+|Sparse vector column
+|Sparse vector field of the schema
+|Not supported
+
+|`match_phrase`, `match_all` and `match_any`
+|Supported on a long text column
+|Not supported
+
+|Query with a filter, but without a distance function
+|Fetched by filter
+|Vector search with an arbitrary vector, limited to less than 10,000 matches
+
+|Update and delete with a `where` clause
+|Single request, unless the update changes the vector or a long text column
+|The matching records are selected first
+
+|Setting a column to `null`
+|The field is removed
+|The record is read, changed and stored again
+|===
+
+The Vectors API creates an index through its dimension and metric with an API version before `2026-07`,
+and through a schema with the reserved field name `_values` otherwise.
+
+IMPORTANT: Pinecone provides no emulator for the Documents API. The Vectors API support is tested against
+https://docs.pinecone.io/guides/operations/local-development[Pinecone Local], the emulator that Pinecone provides
+for local development, whereas the Documents API support is only tested against a stand-in that was written
+after the API specification of Pinecone. Neither is tested against the Pinecone service itself.
+
+The emulator serves every index on a port of its own, so it has to be reachable under the host that it reports,
+and it requires `api=vectors` with an API version before `2026-07`, which is the default for that API.
+
+==== Features and considerations
+
+===== Mapping
+
+An entity is mapped to a Pinecone index and every entity instance to a record of that index.
+The columns of an entity are mapped as follows:
+
+* The primary key column is mapped to the record id. Pinecone ids are strings, so the driver converts between
+the type of the identifier and its string representation
+* The vector column is mapped to the vector of the record. The Documents API names the dense vector field
+of the index after the column, whereas the Vectors API has no name for it
+* With the Documents API, a long text column is mapped to a text field of the schema, see <<pinecone-long-text>>
+* Every other column is mapped to a metadata entry with the column name as key
+
+[source,java]
+----
+@Entity
+@Table(name = "article", indexes = @Index(name = "article_embedding", columnList = "embedding", options = "metric=cosine"))
+public class Article {
+    @Id
+    Long id;
+    String title;
+    String[] tags;
+    @Column(length = Length.LONG32)
+    String document;
+    @JdbcTypeCode(SqlTypes.VECTOR)
+    @Array(length = 3)
+    float[] embedding;
+}
+----
+
+Since a record has exactly one dense vector, an entity can have at most one dense vector column.
+A mapping with multiple dense vector columns is rejected during boot. Only dense 32-bit float vectors are supported,
+so `float[]` with the type code `SqlTypes.VECTOR` or `SqlTypes.VECTOR_FLOAT32` is the only supported dense vector type.
+
+With the Documents API, an entity can also have one sparse vector column, see <<pinecone-sparse-vectors>>.
+
+Pinecone can not generate identifiers, so only assigned identifiers and generators that produce the value in memory,
+like `@UuidGenerator`, are supported.
+
+[[pinecone-table-names]]
+===== Table names
+
+The name of a Pinecone index has 1 to 45 characters, consists of lowercase letters, digits and `-`,
+and starts and ends with a letter or digit. A table name that is not a valid index name is rejected during boot,
+which includes the default table name of an entity like `Article`, so specify a valid name through `@Table(name = "article")`.
+
+When the `hibernate.nosql.pinecone.normalize_table_names` setting is enabled, a table name that is not quoted
+is normalized to an index name by lowercasing it and replacing every `_` with `-`, so `Order_Items` is stored
+in the index `order-items`. The default value is `false`.
+
+* A quoted table name is never normalized. Beware that Hibernate ORM quotes a name that is not a regular identifier
+by itself, e.g. a name that contains a `-` or a `.`
+* A name that is still not a valid index name after the normalization is rejected during boot
+* Two tables that are normalized to the same index name are rejected during boot
+* A native query refers to an index by its name, which is not normalized
+
+===== Schema generation support
+
+Pinecone metadata is schemaless, so schema generation only creates and drops indexes.
+With the Documents API, the schema of an index consists of the dense vector field and the text fields
+of the long text columns. The schema of an index can't be changed, so adding a vector column
+or a long text column to an entity requires a new index.
+Schema generation creates serverless indexes in the cloud and region of the JDBC URL and waits until an index is ready.
+Dropping a table deletes the index, and truncating a table deletes all records of the namespace of the connection.
+
+The dimension and the distance metric of an index are fixed when the index is created.
+The dimension is the length of the vector column, which has to be specified through `@Array(length = ...)`.
+To specify the metric, declare an index on the vector column via the Jakarta Persistence `@Table(indexes)` annotation
+and provide the `metric` option e.g. `@Index(name = "article_embedding", columnList = "embedding", options = "metric=l2")`.
+The supported values for `metric` are `cosine` (default), `l2` and `ip`, which are created as
+`cosine`, `euclidean` and `dotproduct` index. Indexes on other columns are ignored,
+since Pinecone indexes metadata automatically.
+
+Pinecone requires a vector for every record.
+When the `hibernate.nosql.pinecone.add_missing_vector_field` setting is enabled, this artifact will automatically
+create an index with a vector of two dimensions and fill it with a `[1, 0]` vector on insert,
+if an entity mapping has no vector field. With the Documents API, that vector field is named `vector`.
+
+NOTE: The number of indexes of a Pinecone project is limited, and every table needs an index.
+
+===== Vector and hybrid search
+
+Plain vector distance function usage in the select clause, order by clause and where clause is allowed and translated
+to a nearest neighbor search. The second argument of a distance function must be a parameter.
+
+[source,java]
+----
+List<Article> articles = session.createSelectionQuery(
+        "from Article a where a.rating > 3 and array_contains(a.tags, 'java') " +
+        "order by cosine_distance(a.embedding, :vec)", Article.class )
+    .setParameter( "vec", vector )
+    .setMaxResults( 10 )
+    .getResultList();
+----
+
+The distance function must match the metric of the index, otherwise the query fails.
+The metric is taken from the mapping, so the metric of the index in Pinecone has to match the mapping,
+which is the case if the index was created through schema generation. Pinecone computes scores
+with the metric that the index was created with, so a mismatch would produce wrong distances.
+
+|===
+|Metric |Distance functions
+
+|`cosine`
+|`cosine_distance`
+
+|`l2`
+|`euclidean_distance`, `l2_distance`, `euclidean_squared_distance`
+
+|`ip`
+|`inner_product`, `negative_inner_product`
+|===
+
+Ordering by distance is only supported in the natural order of the distance metric that means "closer".
+The `inner_product` natural order is descending, whereas all the other functions require ascending order.
+The results of a vector search are always ordered by distance.
+
+Pinecone returns a similarity score, which the driver converts to the distance of the function.
+Pinecone has no notion of a distance filter, so a restriction on the vector distance, the offset of a query
+and a restriction on the identifier are applied by the driver on the results that Pinecone returns.
+In order to support that, the dialect analyzes the predicate and tries to hoist the vector distance filtering
+as a top-level predicate. Therefore, it's important to ensure the vector distance restriction can be hoisted
+i.e. the following is illegal `x = 1 or cosine_distance(...) < 1`.
+
+Pinecone returns at most 10,000 records for a vector search. A vector search with a bigger limit is rejected,
+and a vector search without a limit fails if it would have to return 10,000 records or more.
+
+===== Metadata filters
+
+The following predicates are translated to Pinecone metadata filters and can be combined with `and`, `or` and `not`:
+
+* `=`, `<>`, `is distinct from`, `is not distinct from`, `in` and `not in` for strings, numbers and booleans
+* `is null` and `is not null`
+* `<`, `+<=+`, `>`, `>=` and `between` for numbers and temporal values
+* `array_contains`, `array_includes` and `array_intersects` for array columns
+
+The dialect pushes a negation down to the operators, so the `$not` operator of Pinecone is not needed.
+
+A restriction on the identifier is translated to a list of ids.
+In order to support that, the dialect analyzes the predicate and tries to hoist the id filtering as a top-level predicate.
+Therefore, it's important to ensure the id restriction can be hoisted i.e. the following is illegal `x = 1 or id in :list`.
+Only `=`, `is not distinct from` and `in` are supported for the identifier.
+
+With the Documents API, a query with a filter, but without a distance function, fetches the matching documents page by page.
+The Vectors API can only filter as part of a vector search, so there such a query
+is executed as vector search with an arbitrary vector and fails if 10,000 records or more match the filter.
+A query without any restriction lists the ids of the index first, which Pinecone only supports for serverless indexes,
+and a restriction on the identifier in addition to a filter is applied by the driver.
+
+===== Data type transformation
+
+Pinecone metadata supports strings, booleans, 64-bit floats and lists of strings.
+Other types are transformed by the driver:
+
+* Integers are stored as numbers, so only integers of up to 53 bits are stored exactly
+* The elements of an array of anything but strings are stored as strings, so that `array_contains`,
+`array_includes` and `array_intersects` work for arrays of all element types.
+Other clients that read the index see a list of strings
+* Temporal values are stored as milliseconds since the epoch in UTC, so they can be compared by range.
+A precision beyond milliseconds is lost
+* Binary values are stored as hex encoded strings
+* UUIDs, enums and other types without a native representation are stored as strings
+
+[[pinecone-long-text]]
+===== Long text
+
+A column is a long text column if
+
+* its type code is `SqlTypes.LONGVARCHAR`, `SqlTypes.LONG32VARCHAR`, `SqlTypes.CLOB` or one of the national variants,
+e.g. through `@Lob` or `@JdbcTypeCode(SqlTypes.LONG32VARCHAR)`, or
+* it is a text column with a length of at least `Length.LONG` e.g. through `@Column(length = Length.LONG32)`
+
+With the Documents API, schema generation declares a long text column as `string` field of the schema with the default
+full-text search configuration. Such a field holds up to 100 KB of text and does not count as metadata.
+It is data rather than metadata though, so a long text column can't be compared in a `where` clause,
+which includes `is null`. It can only be searched for words, see <<pinecone-full-text>>. Pinecone does not allow full-text search fields in indexes that are encrypted
+with a customer-managed key.
+
+With the Vectors API, a long text is stored as metadata like any other string, and can be used in a `where` clause.
+Pinecone limits the metadata of a record to 40 KB, and rejects a record that exceeds the limit.
+
+[[pinecone-full-text]]
+===== Full-text search
+
+With the Documents API, a long text column can be filtered by the words it contains through the following functions,
+which are translated to the text-match operators of Pinecone. Pinecone splits both texts into words
+with the analyzer of the field.
+
+|===
+|Function |Matches a document if
+
+|`match_phrase(text, query)`
+|the text contains the words of the query next to each other and in the same order
+
+|`match_all(text, query)`
+|the text contains all words of the query
+
+|`match_any(text, query)`
+|the text contains at least one word of the query
+|===
+
+[source,java]
+----
+List<Article> articles = session.createSelectionQuery(
+        "from Article a where match_all(a.document, :words) and a.rating > 3 " +
+        "order by cosine_distance(a.embedding, :vec)", Article.class )
+    .setParameter( "words", "vector database" )
+    .setParameter( "vec", vector )
+    .setMaxResults( 10 )
+    .getResultList();
+----
+
+The functions are predicates that can be combined with other restrictions, with and without a vector search.
+The query has to be a literal or a parameter. The negation of such a function also matches the documents
+that have no text. Pinecone does not rank the result by how well a text matches, and the driver
+does not support the text scoring of Pinecone.
+
+Pinecone only supports these operators for retrieving documents, so an update or delete that uses one of the functions
+selects the matching documents first and then changes them by id.
+The Vectors API has no full-text search, so using one of the functions with it fails.
+
+[[pinecone-null-values]]
+===== Null values
+
+Pinecone does not store `null` values, so a `null` value is represented through the absence of the metadata entry.
+`is null` and `is not null` are translated to the `$exists` operator of Pinecone, which allows the following:
+
+* `is distinct from` and `is not distinct from` can compare a metadata column with `null`, also when `null` is bound for a parameter
+* `<>`, `not in` and negated array functions don't match records for which the value is `null`
+
+A comparison with `null` through any other operator, like `=` or `<>`, never matches a record.
+The same is true for `not in` with a list that contains `null`, whereas `in` ignores a `null` in the list.
+
+==== Limitations
+
+===== Transaction support
+
+Pinecone does **NOT** support transactions, so better ensure that every interaction that you do with your database
+through Hibernate ORM APIs is idempotent.
+
+===== Consistency
+
+Pinecone is eventually consistent, so a record that was just written might not be visible to the next statement.
+The driver does not wait for a write to become visible.
+
+===== Insert
+
+Pinecone replaces a record with an id that already exists, so a unique constraint violation is not detected.
+
+[[pinecone-update-delete]]
+===== Update and delete
+
+Pinecone does not report whether a record exists when it is updated or deleted by id. So for a statement
+that restricts the identifier, the driver first selects the matching records and then updates or deletes these records.
+The number of matching records is reported as affected, so a stale state is detected, but the two steps are not atomic.
+
+With the Documents API, an update or delete with a `where` clause that does not restrict the identifier is a single request,
+and Pinecone reports the number of documents that matched when it accepted the request.
+Pinecone applies such a request asynchronously and might not report a number at all,
+in which case the driver reports `Statement.SUCCESS_NO_INFO`.
+An update that changes the vector or a long text column selects the matching documents first,
+since Pinecone can only change metadata by filter.
+
+The Vectors API can neither update nor delete the records that match a filter, so the driver always selects
+the matching records first. An update then reads a record, changes it and stores it again,
+since that is the only way to remove a metadata entry through the Vectors API.
+A concurrent change of the same record can get lost that way.
+
+The `deleteByFilter` parameter of the JDBC URL controls how a delete with a `where` clause that does not restrict
+the identifier is executed:
+
+* `native` deletes with a single request. With the Vectors API, Pinecone does not report the number of deleted
+records then, so the driver reports `Statement.SUCCESS_NO_INFO`. Pinecone Local rejects such a request,
+so this is not tested for the Vectors API
+* `emulated` selects the matching records first and then deletes them by id, which always reports
+the number of deleted records, but is not atomic
+
+It defaults to `native` for the Documents API and to `emulated` for the Vectors API.
+
+===== Upsert
+
+`StatelessSession.upsert()` is translated to the upsert operation of Pinecone, which replaces the whole record.
+Pinecone does not report whether a record was created or replaced, so the number of given records is reported as affected.
+
+[[pinecone-sparse-vectors]]
+===== Sparse vectors
+
+With the Documents API, an entity can have one column of the type `SparseFloatVector` with the type code
+`SqlTypes.SPARSE_VECTOR_FLOAT32`, in addition to or instead of the dense vector column. Schema generation declares it
+as `sparse_vector` field of the schema. Pinecone does not store the number of dimensions of a sparse vector,
+so it has to be specified through `@Array(length = ...)`.
+
+[source,java]
+----
+@Entity
+@Table(name = "article")
+public class Article {
+    @Id
+    Long id;
+    @JdbcTypeCode(SqlTypes.VECTOR)
+    @Array(length = 3)
+    float[] embedding;
+    @JdbcTypeCode(SqlTypes.SPARSE_VECTOR_FLOAT32)
+    @Array(length = 30000)
+    SparseFloatVector keywords;
+}
+----
+
+Pinecone scores a sparse vector by the dot product, so `inner_product` and `negative_inner_product` are the only
+distance functions that are supported for a sparse vector column. A document without a sparse vector
+is not part of the result of such a search. A sparse vector needs at least one and at most 2048 dimensions with a value.
+
+[source,java]
+----
+List<Article> articles = session.createSelectionQuery(
+        "from Article a order by inner_product(a.keywords, :vec) desc", Article.class )
+    .setParameter( "vec", new SparseFloatVector( 30000, indices, values ) )
+    .setMaxResults( 10 )
+    .getResultList();
+----
+
+A query can only search one vector, so the dense and the sparse vector can't be combined into a single ranking.
+The driver does not support sparse vectors with the Vectors API. Schema generation fails for a table
+with a sparse vector column then, and so does storing a sparse vector.
+
+===== Native query support
+
+Pinecone does **NOT** have a native query language. Therefore, the native queries that are passed to the JDBC layer are
+the JSON serialized form of an `org.hibernate.pinecone.jdbc.PineconeStatementDefinition`, which has an implementation
+per kind of statement e.g. `PineconeGet`, `PineconeQuery` or `PineconeUpsert`. Parsing and serialization is done
+with `org.hibernate.pinecone.jdbc.PineconeJsonHelper`, which you can use to construct custom native queries.
+The values of a statement are modeled as `PineconeValue` e.g. `PineconeStringValue` or `PineconeParameterValue`.
+
+The fields and the records of a statement refer to the id and the vector of a Pinecone record
+through the reserved names `#id` and `#embedding`, and to the sparse vector of a document through `#sparse_embedding`, regardless of the names of the columns
+that are mapped to them. Every other name refers to a metadata entry, or to a field of a document with the Documents API.
+A `CREATE_INDEX` statement has the `dimension` and the `metric` of the dense vector, and for the Documents API
+also the name of the `vectorField`, the name of the `sparseField` and the names of the `textFields`.
+The `queryEmbedding` of a `QUERY` statement is a parameter, and a `PineconeSparseVector` as its value
+searches the sparse vector.
+The `index` of a statement is the name of the index.
+
+The `fields` of a query are a JSON object with a member per column of the result, in the order of the columns.
+The name of a member is the label of the column and the value is the field to return,
+where an empty string means that the label is the name of the field.
+Using the names of the mapped columns as labels allows to map a native query to an entity,
+and the same field can be returned under multiple labels.
+
+[source,json]
+----
+{
+  "type": "GET",
+  "index": "article",
+  "fields": { "id": "#id", "title": "", "content_vector": "#embedding" },
+  "where": "{\"rating\":{\"$gte\":3}}"
+}
+----
+
+A query without `fields` returns everything, labeled with the names of the fields.
+The distance function of a native `PineconeQuery` is not checked against the metric of the index.
+Pinecone does not support metadata keys that start with `$`, and this artifact reserves the names that start with `#`,
+so a mapping with such a column name is rejected during boot.
+
+The `where` filter of a statement is JSON in the filter syntax of Pinecone, in which an operand can be
+a parameter marker of the form `{"$p": 0}`, where the number is the zero-based index of the parameter.
+The driver replaces the markers with the bound values and adjusts the filter as follows:
+
+* A comparison with `null` matches no record.
+* Nested arrays in the operand of `$in` and `$nin` are flattened.
+* A `$contains` or `$not_contains` comparison tells whether a list has an element, and is replaced by
+an `$eq` or `$ne` comparison with the element as string. A comparison with an array as operand is replaced
+by one comparison per element. The comparisons become operands of the `$and` or `$or` filter
+that directly contains the original comparison, or of a new `$and` filter if there is none.
+* An `$and` or `$or` filter with a single operand is replaced by its operand.
+
+===== Limited query support
+
+Pinecone lacks many basic querying features. The following is a non-exhaustive list of HQL/Criteria features that **DON'T** work
+
+* CTEs (`with` clause)
+* Select statements in `from` clause
+* Set operations (`union`, `except`, `intersect`)
+* Insert-Select statements
+* Select statement with `distinct` clause
+* `select` clause with anything but path or vector distance items, or `count(*)` as only item
+* Joins
+* Subqueries
+* `group by` and `having` clause
+* `order by` clause with anything but natural vector distance order
+* Range comparisons for anything but numbers and temporal values, which includes strings
+* Restrictions on the identifier other than `=`, `is not distinct from` and `in`
+* `like`, `ilike` and `regexp_like`, since Pinecone has no pattern matching. See <<pinecone-full-text>> for searching words
+* Anything involving SQL fragments e.g. `@ColumnTransformer`, `@Formula`, `@JoinFormula`, `@GeneratedColumn`, `@Filter`, `@FilterJoinTable`, `@SQLRestriction`, `@SQLJoinTableRestriction`, `@SQLOrder`
+* Anything involving SQL statements e.g. `@NamedNativeQuery`, `@SQLSelect`, `SQLDelete`, `@SQLInsert`, `@SQLUpdate`
+* Join tables and collection tables i.e. `@ManyToMany`, `@JoinTable` and `@ElementCollection`
+* `@Inheritance(strategy = JOINED)` and polymorphic queries with `@Inheritance(strategy = TABLE_PER_CLASS)`
+* Composite identifiers, identity columns, sequences and table generators
+* Locking (optimistic and pessimistic) as well as `@Version`
+* Vector types other than dense 32-bit float vectors
+* No or multiple `from` clause items
+* Most functions, except
+** `array`
+** `array_list`
+** `array_contains`
+** `array_includes`
+** `array_intersects`
+** `cosine_distance`, `euclidean_distance`, `l2_distance`, `euclidean_squared_distance`, `inner_product` and `negative_inner_product`

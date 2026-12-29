@@ -8,6 +8,8 @@ elif [ "$RDBMS" == "neo4j" ] || [ "$RDBMS" == "neo4j_5_26" ]; then
   goal="-Pdb=neo4j"
 elif [ "$RDBMS" == "chroma" ]; then
   goal="-Pdb=chroma"
+elif [ "$RDBMS" == "pinecone" ]; then
+  goal="-Pdb=pinecone"
 elif [ "$RDBMS" == "qdrant" ]; then
   goal="-Pdb=qdrant"
 elif [ "$RDBMS" == "weaviate" ]; then

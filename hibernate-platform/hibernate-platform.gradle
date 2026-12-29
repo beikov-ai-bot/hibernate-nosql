@@ -11,6 +11,7 @@ dependencies {
         api project( ":hibernate-nosql-core" )
 
         api project( ":hibernate-chroma" )
+        api project( ":hibernate-pinecone" )
         api project( ":hibernate-milvus" )
         api project( ":hibernate-neo4j" )
         api project( ":hibernate-qdrant" )

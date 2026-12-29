@@ -11,6 +11,7 @@ description = 'Tests for common vector search HQL operations'
 
 dependencies {
     testImplementation project( ':hibernate-chroma' )
+    testImplementation project( ':hibernate-pinecone' )
     testImplementation project( ':hibernate-milvus' )
     testImplementation project( ':hibernate-neo4j' )
     testImplementation project( ':hibernate-qdrant' )
